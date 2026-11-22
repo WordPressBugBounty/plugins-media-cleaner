@@ -183,12 +183,15 @@ class MeowApps_WPMC_Parser_Common {
 		}
 
 
-		// WordPress does not tell which sizes are used for the Featured Image, so to be safe, we just get them all.
+		// WordPress does not tell which sizes are used for the Featured Image, and themes and page
+		// builders (WPBakery's Post Grid...) render it with a srcset. A srcset is built from the sizes
+		// in the attachment's metadata, which outlive the theme or plugin that registered them, so
+		// listing the currently registered sizes is not enough: we keep every file the attachment owns.
 		// * Add the SAFE tag for 'FEATURED IMAGE (URL)' in the dashboard
 		$thumbnail_id = get_post_thumbnail_id( $id );
-		$urls = $wpmc->get_thumbnails_urls( $thumbnail_id );
-
-		$wpmc->add_reference_url( $urls, 'Featured Image {SAFE}', $id );
+		if ( $thumbnail_id ) {
+			$wpmc->add_reference_url( $wpmc->get_paths_from_attachment( $thumbnail_id ), 'Featured Image {SAFE}', $id );
+		}
 
 	}
 }

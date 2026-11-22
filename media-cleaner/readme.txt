@@ -5,7 +5,7 @@ Donate link: https://www.patreon.com/meowapps
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 7.3.7
+Stable tag: 7.3.8
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -57,6 +57,21 @@ This plugin is compatible with all media types, including retina and WebP versio
 5. Files you want to keep can be ignored, so they never come back in the results.
 
 == Changelog ==
+
+= 7.3.8 (2026/11/22) =
+* Add: References: the Origin Type column can now be filtered server-side, across every page of the results.
+* Add: Newsletter: images used in the emails are detected as used, both the plugin's thumbnails and the Media Library originals they were resized from.
+* Add: WooCommerce: attribute swatch images (on attribute terms and per product) and Composite Products component images are detected as used.
+* Add: BeBuilder: the parser also reads mfn-page-items-seo and the legacy mfn-page-items, not only mfn-page-object.
+* Add: WPBakery: additional background image keys are detected as used.
+* Update: Header: Dashboard and Settings (now labelled) sit together on the right, with Storage and Tutorial first.
+* Update: Scan Details stays compact while the scanner runs, collapses after a successful scan, and can be collapsed or expanded by hand.
+* Update: Repair Mode now only applies to the Filesystem scan, so it no longer shows a Repair column under the other scan methods.
+* Fix: Switching the scan type no longer snaps back to the previous one; settings saves now send only the option that changed.
+* Fix: The wpmc_allow_usage filter alone is now enough to run a scan from the dashboard.
+* 🎵 Discuss with others about Media Cleaner on [the Discord](https://discord.gg/bHDGh38).
+* 🌴 Keep us motivated with [a little review here](https://wordpress.org/support/plugin/media-cleaner/reviews/). Thank you!
+* 🥰 If you want to help us, check our [Patreon](https://www.patreon.com/meowapps). Thank you!
 
 = 7.3.7 (2026/11/10) =
 * Add: Duplicates Scan is now available in the free version, with similarity detection remaining a Pro feature.

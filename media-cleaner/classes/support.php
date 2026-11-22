@@ -42,7 +42,7 @@ class Meow_WPMC_Support {
       array_push( $unsupported, 'Divi' );
 
     if ( class_exists( 'Vc_Manager' ) )
-      array_push( $unsupported, 'Visual Composer' );
+      array_push( $unsupported, 'WP Bakery' );
 
     if ( defined( 'FUSION_BUILDER_VERSION' ) || defined( 'FUSION_CORE_VERSION' ) || has_action( 'avada_author_info' ) )
       array_push( $unsupported, 'Avada (Fusion Builder)' );
@@ -225,6 +225,10 @@ class Meow_WPMC_Support {
     if ( defined( 'MAILPOET_MINIMUM_REQUIRED_WP_VERSION' ) ) {
       array_push( $unsupported, 'Mailpoet' );
 		}
+
+    if ( defined( 'NEWSLETTER_VERSION' ) ) {
+      array_push( $unsupported, 'Newsletter' );
+    }
 
     if ( defined( 'ACADEMY_VERSION' ) ) {
       array_push( $unsupported, 'Academy LMS' );

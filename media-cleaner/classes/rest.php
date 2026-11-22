@@ -25,9 +25,11 @@ class Meow_WPMC_Rest
 	function rest_api_init() {
 		try {
 			// SETTINGS
+			// Open to usage: the Dashboard saves its own choices here (scan method, page size...).
+			// The handler limits what a user without setup access may change.
 			register_rest_route( $this->namespace, '/update_options', array(
 				'methods' => 'POST',
-				'permission_callback' => array( $this->core, 'can_access_settings' ),
+				'permission_callback' => array( $this->core, 'can_access_features' ),
 				'callback' => array( $this, 'rest_update_options' )
 			) );
 			register_rest_route( $this->namespace, '/reset_options', array(
@@ -1715,6 +1717,14 @@ class Meow_WPMC_Rest
 				return $this->error_response( new WP_Error( 'wpmc_invalid_options', __( 'A valid options object is required.', 'media-cleaner' ), array( 'status' => 400 ) ) );
 			}
 			unset( $params['options']['logs_path'] );
+			// wpmc_allow_usage grants scanning, and starting a scan saves the chosen method.
+			// Everything else (filters, trash, buffers...) stays behind wpmc_allow_setup.
+			if ( !$this->core->can_access_settings() ) {
+				$dashboard_keys = array( 'method', 'repair_mode', 'posts_per_page', 'thumbnail_force_issues' );
+				if ( array_diff( array_keys( $params['options'] ), $dashboard_keys ) ) {
+					return $this->error_response( new WP_Error( 'wpmc_setup_forbidden', __( 'Only users allowed to set up Media Cleaner can change these settings.', 'media-cleaner' ), array( 'status' => 403 ) ) );
+				}
+			}
 			$valid_regex = $this->validate_regex_options( array_merge( $this->core->get_all_options(), $params['options'] ) );
 			if ( is_wp_error( $valid_regex ) ) return $this->error_response( $valid_regex );
 
@@ -1829,15 +1839,17 @@ class Meow_WPMC_Rest
 		$order = sanitize_text_field( $request->get_param('order') );
 		$search = sanitize_text_field( $request->get_param('search') );
 		$referenceFilter = sanitize_text_field( $request->get_param('referenceFilter') );
+		$originTypes = $this->origin_types_param( $request );
 		$table_ref = $wpdb->prefix . "mclean_refs";
 		$run_id = $this->core->get_run_id();
 	
-		$total = $this->count_references($search, $referenceFilter);
+		$total = $this->count_references($search, $referenceFilter, $originTypes);
 	
 		// Every column is qualified with the r alias. Searching joins the posts table,
 		// and an unqualified id exists on both sides, which makes the query ambiguous
 		// and returns no reference at all.
-		$where_sql = $wpdb->prepare( 'AND r.run_id = %d', $run_id ) . $this->core->hidden_refs_sql( 'r.originType' );
+		$where_sql = $wpdb->prepare( 'AND r.run_id = %d', $run_id ) . $this->core->hidden_refs_sql( 'r.originType' )
+			. $this->origin_types_sql( $originTypes );
 		if ($referenceFilter === 'mediaIds') {
 			$where_sql .= ' AND r.mediaId IS NOT NULL';
 		} else if ($referenceFilter === 'mediaUrls') {
@@ -2016,7 +2028,7 @@ class Meow_WPMC_Rest
 			}
 		}
 	
-		return new WP_REST_Response( [ 'success' => true, 'data' => $entries, 'total' => $total ], 200 );
+		return new WP_REST_Response( [ 'success' => true, 'data' => $entries, 'total' => $total, 'originTypes' => $this->reference_origin_types() ], 200 );
 	}
 
 	/**
@@ -2732,12 +2744,47 @@ class Meow_WPMC_Rest
 		return (int)$wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $table_scan WHERE run_id = %d AND deleted = 1 $whereSql", $run_id ) );
 	}
 
-	function count_references($search, $referenceFilter) {
+	// The Origin Type as the references table shows it: without the {SAFE}-style tags the dashboard
+	// renders as badges, and with the per-file duplicate hashes ("HASH:<md5>") collapsed into one
+	// type, or there would be an option per file. Filtering and the list of options both use it, so
+	// whatever is offered is exactly what can be matched.
+	private function origin_group_sql() {
+		// LEFT() rather than LIKE: this goes through prepare(), which would read a '%' as a placeholder.
+		return "CASE WHEN LEFT(r.originType, 13) = 'HASH:SIMILAR:' THEN 'HASH:SIMILAR'
+			WHEN LEFT(r.originType, 5) = 'HASH:' THEN 'HASH'
+			ELSE TRIM(REPLACE(REPLACE(REPLACE(REPLACE(r.originType, '{SAFE}', ''), '{CACHE}', ''), '{OG_THUMB}', ''), '{GEN_THUMB}', '')) END";
+	}
+
+	// A JSON array of origin types, as sent by the column filter. Empty means no filter.
+	private function origin_types_param( $request ) {
+		$types = json_decode( (string) $request->get_param( 'originTypes' ), true );
+		return is_array( $types ) ? array_values( array_filter( array_map( 'sanitize_text_field', $types ), 'strlen' ) ) : array();
+	}
+
+	private function origin_types_sql( $types ) {
+		global $wpdb;
+		if ( empty( $types ) ) return '';
+		$placeholders = implode( ',', array_fill( 0, count( $types ), '%s' ) );
+		return $wpdb->prepare( ' AND ' . $this->origin_group_sql() . " IN ($placeholders)", $types );
+	}
+
+	// Every origin type of the current run, for the column filter's options.
+	private function reference_origin_types() {
+		global $wpdb;
+		$table_ref = $wpdb->prefix . "mclean_refs";
+		$group = $this->origin_group_sql();
+		return $wpdb->get_col( $wpdb->prepare(
+			"SELECT DISTINCT $group AS t FROM $table_ref r WHERE r.run_id = %d" . $this->core->hidden_refs_sql( 'r.originType' ) . " ORDER BY t",
+			$this->core->get_run_id()
+		) );
+	}
+
+	function count_references($search, $referenceFilter, $originTypes = array()) {
 		global $wpdb;
 		$table_ref = $wpdb->prefix . "mclean_refs";
 		$run_id = $this->core->get_run_id();
 		$posts_table = $wpdb->posts;
-		$filter_sql = $this->core->hidden_refs_sql( 'r.originType' );
+		$filter_sql = $this->core->hidden_refs_sql( 'r.originType' ) . $this->origin_types_sql( $originTypes );
 		if ($referenceFilter === 'mediaIds') {
 			$filter_sql .= ' AND r.mediaId IS NOT NULL';
 		} else if ($referenceFilter === 'mediaUrls') {
