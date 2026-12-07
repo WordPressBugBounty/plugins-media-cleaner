@@ -263,6 +263,10 @@ class Meow_WPMC_MCP {
 		if ( !$shortcodes ) {
 			$limitations[] = 'Shortcode analysis is DISABLED in the settings: everything rendered by a shortcode (galleries, sliders) is currently invisible to the scan. This is a major source of false positives.';
 		}
+		$shortcode_failures = $this->shortcode_failures_note( $this->core->get_run_id() );
+		if ( $shortcode_failures ) {
+			$limitations[] = $shortcode_failures;
+		}
 		if ( !empty( $needs_pro ) ) {
 			$limitations[] = 'These plugins are installed but their parser is only in the Pro version, so they are NOT covered here: ' . implode( ', ', $needs_pro ) . '. Media used only by them will be reported as unused.';
 		}
@@ -338,6 +342,7 @@ class Meow_WPMC_MCP {
 				'run_id' => (int) $active->id,
 				'method' => $active->method,
 				'published_at' => $active->published_at,
+				'shortcode_failures' => $this->shortcode_failures_note( (int) $active->id ),
 			) : null,
 			'staged_scan' => $resumable ? array(
 				'run_id' => (int) $resumable->id,
@@ -369,6 +374,15 @@ class Meow_WPMC_MCP {
 			'ignored' => $row ? (int) $row->ignored : 0,
 			'trashed' => $row ? (int) $row->trashed : 0,
 		);
+	}
+
+	// Null when every shortcode rendered. Otherwise the assistant has to know, before it trusts
+	// the results, that some media may be listed as unused only because its shortcode crashed.
+	private function shortcode_failures_note( $run_id ) {
+		$failures = $this->core->runs ? $this->core->runs->shortcode_failures( $run_id ) : array( 'count' => 0 );
+		if ( empty( $failures['count'] ) ) return null;
+		return sprintf( 'In this scan, shortcodes failed to render %d time(s), in: %s. Media displayed only by those shortcodes may be listed as unused although it is in use. Verify such media by hand before trashing it, and ask the user to check those plugins.',
+			$failures['count'], implode( ', ', $failures['sources'] ) );
 	}
 
 	#endregion
@@ -682,6 +696,7 @@ class Meow_WPMC_MCP {
 			'success' => true,
 			'run_id' => (int) $run->id,
 			'counts' => $counts,
+			'shortcode_failures' => $this->shortcode_failures_note( (int) $run->id ),
 			'next_action' => 'Use wpmc_get_issues to read the results, and wpmc_explain_issue before acting on them.',
 			'warning' => self::SAFETY_NOTE,
 		);

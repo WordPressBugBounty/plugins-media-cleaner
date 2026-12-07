@@ -661,7 +661,7 @@ class Meow_WPMC_Rest
 		};
 
 		$schema_ok = $this->core->runs && $this->core->runs->maybe_upgrade();
-		$add_check( 'database', $schema_ok ? 'ready' : 'blocked', $schema_ok ? __( 'Database tables are ready.', 'media-cleaner' ) : __( 'Database tables could not be created or upgraded.', 'media-cleaner' ) );
+		$add_check( 'database', $schema_ok ? 'ready' : 'blocked', $schema_ok ? __( 'Database tables are ready.', 'media-cleaner' ) : trim( __( 'Database tables could not be created or upgraded.', 'media-cleaner' ) . ' ' . ( $this->core->runs ? $this->core->runs->schema_error : '' ) ) );
 		if ( $schema_ok ) {
 			$gc_ok = $this->core->runs->garbage_collect();
 			$add_check( 'database_retention', $gc_ok ? 'ready' : 'constrained', $gc_ok ? __( 'Old scan data is within the bounded retention process.', 'media-cleaner' ) : __( 'Old scan data could not be pruned during this request.', 'media-cleaner' ) );
@@ -1012,6 +1012,8 @@ class Meow_WPMC_Rest
 				'finished' => $finished,
 				'checked' => $processed,
 				'yielded' => !$finished && ( $chunk ?? $processed ) < $limitsize,
+				// The scan-once phase advances its own journal, not this cursor.
+				'progressed' => !$this->core->is_first_request_item(),
 			]
 		];
 
@@ -2858,6 +2860,8 @@ class Meow_WPMC_Rest
 			'references' => $references,
 			// Similar images a scan without Pro counted but did not list (see check_duplicates()).
 			'similar_found' => $this->core->runs ? $this->core->runs->similar_found( $run_id ) : 0,
+			// Shortcodes that crashed while rendering: what they display may be listed as unused.
+			'shortcode_failures' => $this->core->runs ? $this->core->runs->shortcode_failures( $run_id ) : array( 'count' => 0, 'sources' => array() ),
 		) ], 200 );
 	}
 

@@ -5,7 +5,7 @@ Donate link: https://www.patreon.com/meowapps
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 7.3.8
+Stable tag: 7.3.9
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -57,6 +57,13 @@ This plugin is compatible with all media types, including retina and WebP versio
 5. Files you want to keep can be ignored, so they never come back in the results.
 
 == Changelog ==
+
+= 7.3.9 (2026/12/07) =
+* Add: Scan: shortcodes that crash while rendering are now counted per run and shown as a warning on the dashboard and in the MCP results, instead of failing the scan.
+* Update: Dashboard: the header buttons are back to the shared Meow Apps order.
+* Fix: Scan: a scan-once parser running out of time over a large table now pauses and resumes from its last checkpoint instead of failing.
+* Fix: Parsers: MetaSlider images detected as used, Elementor icon attachments, ACF aspect ratio crop URLs, and Newsletter originals kept at the uploads root.
+* Fix: Clearer logs when the database schema is wrong.
 
 = 7.3.8 (2026/11/22) =
 * Add: References: the Origin Type column can now be filtered server-side, across every page of the results.

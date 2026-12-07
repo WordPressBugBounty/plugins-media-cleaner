@@ -248,7 +248,7 @@ if ( !class_exists( 'MeowKit_WPMC_Admin' ) ) {
       // question the plugin could have answered: the most common one by far is a
       // licence whose activation slot is held by another site, which reads as
       // "my licence is broken" and gets reported as a billing problem.
-      $issueLabel = __( 'License Issue', $this->domain );
+      $issueLabel = __( 'License Issue', 'media-cleaner' );
       if ( $isIssue ) {
         $license = get_option( $this->prefix . '_license', '' );
         $issue   = is_array( $license ) && !empty( $license['issue'] ) ? $license['issue'] : null;
@@ -257,22 +257,22 @@ if ( !class_exists( 'MeowKit_WPMC_Admin' ) ) {
         // wrong label is worse than the generic one.
         $labels  = [
           // `error` codes, from a failed activation.
-          'no_activations_left'           => __( 'License in use on another site', $this->domain ),
-          'expired'                       => __( 'License expired', $this->domain ),
-          'disabled'                      => __( 'License revoked', $this->domain ),
-          'missing'                       => __( 'License key not recognized', $this->domain ),
-          'key_mismatch'                  => __( 'License key not recognized', $this->domain ),
-          'item_name_mismatch'            => __( 'License is for another plugin', $this->domain ),
-          'invalid_item_id'               => __( 'License is for another plugin', $this->domain ),
-          'missing_item_id'               => __( 'License is for another plugin', $this->domain ),
-          'bundle_activation_not_allowed' => __( 'This license cannot be activated directly', $this->domain ),
+          'no_activations_left'           => __( 'License in use on another site', 'media-cleaner' ),
+          'expired'                       => __( 'License expired', 'media-cleaner' ),
+          'disabled'                      => __( 'License revoked', 'media-cleaner' ),
+          'missing'                       => __( 'License key not recognized', 'media-cleaner' ),
+          'key_mismatch'                  => __( 'License key not recognized', 'media-cleaner' ),
+          'item_name_mismatch'            => __( 'License is for another plugin', 'media-cleaner' ),
+          'invalid_item_id'               => __( 'License is for another plugin', 'media-cleaner' ),
+          'missing_item_id'               => __( 'License is for another plugin', 'media-cleaner' ),
+          'bundle_activation_not_allowed' => __( 'This license cannot be activated directly', 'media-cleaner' ),
           // `license` statuses, when the key is known but not valid here.
-          'site_inactive'                 => __( 'License not activated on this site', $this->domain ),
-          'inactive'                      => __( 'License not activated on this site', $this->domain ),
+          'site_inactive'                 => __( 'License not activated on this site', 'media-cleaner' ),
+          'inactive'                      => __( 'License not activated on this site', 'media-cleaner' ),
           // Genuinely no answer from the store. NOT invalid_response, which means the
           // store replied and we could not make sense of it: blaming the connection
           // there would send people chasing a firewall that is working fine.
-          'no_response'                   => __( 'License server unreachable', $this->domain ),
+          'no_response'                   => __( 'License server unreachable', 'media-cleaner' ),
         ];
         if ( $issue !== null && isset( $labels[ $issue ] ) ) {
           $issueLabel = $labels[ $issue ];
@@ -288,7 +288,7 @@ if ( !class_exists( 'MeowKit_WPMC_Admin' ) ) {
                 '<a href="#" class="meowapps-network-license-link" data-prefix="%s" data-plugin="%s" style="color: #d63638;">%s</a>',
                 esc_attr( $this->prefix ),
                 esc_attr( $this->nice_name_from_file( $this->mainfile ) ),
-                __( 'Register License', $this->domain )
+                __( 'Register License', 'media-cleaner' )
               ),
             ];
             // Track this plugin for the modal
@@ -302,13 +302,13 @@ if ( !class_exists( 'MeowKit_WPMC_Admin' ) ) {
           elseif ( $this->isPro && $this->is_registered() ) {
             // Pro plugin is registered
             $new_links = [
-              'license' => '<span style="color: #a75bd6;">' . __( 'Pro Version', $this->domain ) . '</span>',
+              'license' => '<span style="color: #a75bd6;">' . __( 'Pro Version', 'media-cleaner' ) . '</span>',
             ];
           }
           else {
             // Free plugin
             $new_links = [
-              'license' => '<span>' . sprintf( __( '<a target="_blank" href="%s">Get the <u>Pro Version</u></a>', $this->domain ), esc_url( $this->pro_url( 'plugins-list' ) ) ) . '</span>',
+              'license' => '<span>' . sprintf( __( '<a target="_blank" href="%s">Get the <u>Pro Version</u></a>', 'media-cleaner' ), esc_url( $this->pro_url( 'plugins-list' ) ) ) . '</span>',
             ];
           }
         }
@@ -316,12 +316,12 @@ if ( !class_exists( 'MeowKit_WPMC_Admin' ) ) {
           // Regular admin - show settings and license status
           $new_links = [
             'settings' =>
-            sprintf( __( '<a href="admin.php?page=%s_settings">Settings</a>', $this->domain ), $this->prefix ),
+            sprintf( __( '<a href="admin.php?page=%s_settings">Settings</a>', 'media-cleaner' ), $this->prefix ),
             'license' =>
             $this->is_registered() ?
-              ( '<span style="color: #a75bd6;">' . __( 'Pro Version', $this->domain ) . '</span>' ) :
-                  ( $neverActivated ? sprintf( '<a href="%s">%s</a>', esc_url( admin_url( 'admin.php?page=' . $this->prefix . '_settings' ) ), esc_html__( 'Activate your license', $this->domain ) ) :
-                  ( $isIssue ? ( '<span style="color: #ff3434;">' . esc_html( $issueLabel ) . '</span>' ) : ( '<span>' . sprintf( __( '<a target="_blank" href="%s">Get the <u>Pro Version</u></a>', $this->domain ), esc_url( $this->pro_url( 'plugins-list' ) ) ) . '</span>' ) ) ),
+              ( '<span style="color: #a75bd6;">' . __( 'Pro Version', 'media-cleaner' ) . '</span>' ) :
+                  ( $neverActivated ? sprintf( '<a href="%s">%s</a>', esc_url( admin_url( 'admin.php?page=' . $this->prefix . '_settings' ) ), esc_html__( 'Activate your license', 'media-cleaner' ) ) :
+                  ( $isIssue ? ( '<span style="color: #ff3434;">' . esc_html( $issueLabel ) . '</span>' ) : ( '<span>' . sprintf( __( '<a target="_blank" href="%s">Get the <u>Pro Version</u></a>', 'media-cleaner' ), esc_url( $this->pro_url( 'plugins-list' ) ) ) . '</span>' ) ) ),
           ];
         }
         $links = array_merge( $new_links, $links );
@@ -521,7 +521,7 @@ if ( !class_exists( 'MeowKit_WPMC_Admin' ) ) {
       }
       $html = '<div class="notice notice-warning">';
       $html .= sprintf(
-        __( '<p>You are using the free version of <b>%1$s</b>, but a Pro license was found on this site. The Pro version was probably replaced by the free one during an update. <b>Download Pro again</b> from <a target="_blank" href="%2$s">your account at Meow Apps</a>: your license stays valid. If you prefer to keep the free version, click this button to clear this message.', $this->domain ),
+        __( '<p>You are using the free version of <b>%1$s</b>, but a Pro license was found on this site. The Pro version was probably replaced by the free one during an update. <b>Download Pro again</b> from <a target="_blank" href="%2$s">your account at Meow Apps</a>: your license stays valid. If you prefer to keep the free version, click this button to clear this message.', 'media-cleaner' ),
         $this->nice_name_from_file( $this->mainfile ),
         esc_url( 'https://meowapps.com/account/' )
       );
@@ -529,7 +529,7 @@ if ( !class_exists( 'MeowKit_WPMC_Admin' ) ) {
                                                                                                                                                   <form method="post" action="">
                                                                                                                                                   <input type="hidden" name="' . $this->prefix . '_reset_sub" value="true"><input type="hidden" name="' . $this->prefix . '_reset_sub_nonce" value="' . esc_attr( wp_create_nonce( $this->prefix . '_reset_sub' ) ) . '">
                                                                                                                                                   <input type="submit" name="submit" id="submit" class="button" value="'
-      . __( 'Remove the license', $this->domain ) . '">
+      . __( 'Remove the license', 'media-cleaner' ) . '">
                                                                                                                                                     </form>
                                                                                                                                                     </p>';
       $html .= '</div>';
@@ -574,8 +574,8 @@ if ( !class_exists( 'MeowKit_WPMC_Admin' ) ) {
         );
         add_submenu_page(
           'meowapps-main-menu',
-          __( 'Dashboard', $this->domain ),
-          __( 'Dashboard', $this->domain ),
+          __( 'Dashboard', 'media-cleaner' ),
+          __( 'Dashboard', 'media-cleaner' ),
           'manage_options',
           'meowapps-main-menu',
           [ $this, 'admin_meow_apps' ]
@@ -651,7 +651,7 @@ if ( !class_exists( 'MeowKit_WPMC_Admin' ) ) {
     public function meowapps_hide_dashboard_callback() {
       $html = '<input type="checkbox" id="meowapps_hide_meowapps" name="meowapps_hide_meowapps" value="1" ' .
       checked( 1, get_option( 'meowapps_hide_meowapps' ), false ) . '/>';
-      $html .= __( '<label>Hide <b>Meow Apps</b> Menu</label><br /><small>Hide Meow Apps menu and all its components, for a cleaner admin. This option will be reset if a new Meow Apps plugin is installed.<br /><b>Once activated, an option will be added in your General settings to display it again.</b></small>', $this->domain );
+      $html .= __( '<label>Hide <b>Meow Apps</b> Menu</label><br /><small>Hide Meow Apps menu and all its components, for a cleaner admin. This option will be reset if a new Meow Apps plugin is installed.<br /><b>Once activated, an option will be added in your General settings to display it again.</b></small>', 'media-cleaner' );
       echo MeowKit_WPMC_Helpers::wp_kses( $html );
     }
 
@@ -716,12 +716,12 @@ if ( !class_exists( 'MeowKit_WPMC_Admin' ) ) {
           $utm = [ 'utm_source' => $folder, 'utm_medium' => 'dashboard-license' ];
           $item_key = strtoupper( $this->prefix ) . '_ITEM_ID';
           if ( $row['license'] === 'inactive' && defined( $item_key ) ) {
-            $row['license_action'] = [ 'label' => __( 'Renew', $this->domain ), 'external' => true,
+            $row['license_action'] = [ 'label' => __( 'Renew', 'media-cleaner' ), 'external' => true,
               'url' => add_query_arg( array_merge( [ 'edd_license_key' => $license['key'], 'download_id' => constant( $item_key ) ], $utm ),
                 'https://meowapps.com/checkout/' ) ];
           }
           else {
-            $row['license_action'] = [ 'label' => __( 'Get a license', $this->domain ), 'external' => true,
+            $row['license_action'] = [ 'label' => __( 'Get a license', 'media-cleaner' ), 'external' => true,
               'url' => add_query_arg( $utm, 'https://meowapps.com/' . $slug . '/' ) ];
           }
         }
@@ -739,7 +739,7 @@ if ( !class_exists( 'MeowKit_WPMC_Admin' ) ) {
         if ( is_object( $update ) && !empty( $update->new_version ) && version_compare( $row['version'], $update->new_version, '<' ) ) {
           $row['latest'] = (string) $update->new_version;
           $row['behind'] = true;
-          $row['action'] = [ 'label' => __( 'Update', $this->domain ), 'url' => admin_url( 'plugins.php' ), 'external' => false ];
+          $row['action'] = [ 'label' => __( 'Update', 'media-cleaner' ), 'url' => admin_url( 'plugins.php' ), 'external' => false ];
         }
       }
       $extra = apply_filters( $this->prefix . '_meowapps_status', null );
@@ -959,7 +959,7 @@ if ( !class_exists( 'MeowKit_WPMC_Admin' ) ) {
       }
       return sprintf(
         // translators: %1$s is the version of the interface; %2$s is a file path.
-        __( 'Thanks for using <a href="https://meowapps.com">Meow Apps</a>! This is the Meow Admin %1$s <br /><i>Loaded from %2$s </i>', $this->domain ),
+        __( 'Thanks for using <a href="https://meowapps.com">Meow Apps</a>! This is the Meow Admin %1$s <br /><i>Loaded from %2$s </i>', 'media-cleaner' ),
         MeowKit_WPMC_Admin::$version,
         __FILE__
       );

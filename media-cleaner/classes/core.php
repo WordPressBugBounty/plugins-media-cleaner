@@ -263,6 +263,7 @@ class Meow_WPMC_Core {
 							if ( !$this->runs->update_work( $journal->id, 'complete', $journal->cursor_value ) ) {
 								throw new RuntimeException( sprintf( __( 'Media Cleaner could not complete parser %s safely.', 'media-cleaner' ), $callback_name ) );
 							}
+							$this->checkpoint_made();
 						}
 					}
 					catch ( Meow_WPMC_Transient_Exception $e ) {
@@ -302,6 +303,19 @@ class Meow_WPMC_Core {
 		finally {
 			array_pop( $wp_current_filter );
 		}
+	}
+
+	// The plugin or theme a throwable came from, for a user who cannot read a stack trace. The
+	// innermost frame is often WordPress itself (a TypeError raised in wp-includes by a plugin's
+	// bad call), so the first frame inside a plugin or theme is the one that names the culprit.
+	private function throwable_component( Throwable $e ) {
+		$files = array_merge( array( $e->getFile() ), array_column( $e->getTrace(), 'file' ) );
+		foreach ( $files as $file ) {
+			if ( preg_match( '#wp-content/(?:mu-plugins|plugins|themes)/([^/]+)#', wp_normalize_path( $file ), $m ) ) {
+				return $m[1];
+			}
+		}
+		return basename( $e->getFile() );
 	}
 
 	// Where a parser failure actually happened. The innermost throwable is the real one: everything
@@ -435,6 +449,7 @@ class Meow_WPMC_Core {
 	// Unlike items_checked, not reset per batch: a REST request can run several batches,
 	// and only its very first item gets the extended ceiling and fails instead of
 	// yielding. WP-CLI has no request, so there each batch keeps counting as a fresh one.
+	// A parser checkpoint counts too: it is progress a later request resumes from.
 	private $request_items = 0;
 	private $items_count = 0;
 
@@ -571,6 +586,7 @@ class Meow_WPMC_Core {
 			if ( $work && !$this->runs->update_work( $work->id, $finished ? 'complete' : 'pending', $offset ) ) {
 				throw new RuntimeException( sprintf( __( 'Media Cleaner could not checkpoint parser %s.', 'media-cleaner' ), $label ) );
 			}
+			if ( $work ) $this->checkpoint_made();
 			$page_elapsed = microtime( true ) - $page_started;
 			if ( $page_elapsed > 2 ) $size = max( 5, (int) floor( $size / 2 ) );
 			else if ( $page_elapsed < 0.5 ) $size = min( $page_size, $size * 2 );
@@ -648,6 +664,11 @@ class Meow_WPMC_Core {
 
 	public function is_first_request_item() {
 		return ( $this->is_cli ? $this->items_checked : $this->request_items ) === 0;
+	}
+
+	// A scan-once parser that saved its place has made progress, even though no post was counted.
+	public function checkpoint_made() {
+		$this->request_items++;
 	}
 
 	function timeout_check_additem() {
@@ -1005,16 +1026,27 @@ class Meow_WPMC_Core {
 
 		// Resolve src-set and shortcodes
 		if ( $this->get_shortcode_analysis() ) {
-			// Access-control shortcodes (LMS, membership) redirect visitors who may not see the
-			// content. The scan is such a visitor, so keep the unrendered HTML: its own URLs and
-			// shortcode attributes are still analysed, only that shortcode's output is lost.
+			// Shortcodes are written for a front-end visitor in a specific context. Access-control
+			// ones (LMS, membership) redirect the scan away, and context-bound ones crash outside
+			// their page (Dokan's vendor shortcodes call methods on a store that does not exist).
+			// Either way, keep the unrendered HTML: its own URLs and shortcode attributes are still
+			// analysed, only the rendered output is lost. Running out of budget is not a shortcode
+			// failure, so it still pauses the batch.
 			$level = ob_get_level();
 			try {
 				$html = do_shortcode( $html );
 			}
-			catch ( Meow_WPMC_Redirect_Exception $e ) {
+			catch ( Meow_WPMC_Transient_Exception $e ) {
+				throw $e;
+			}
+			catch ( Throwable $e ) {
 				while ( ob_get_level() > $level ) ob_end_clean();
-				$this->log( '⚠️ A shortcode tried to redirect, so it was not rendered. ' . $e->getMessage() );
+				$this->log( sprintf( '⚠️ A shortcode failed, so it was not rendered: %s (%s:%d)',
+					$e->getMessage(), $e->getFile(), $e->getLine() ) );
+				// Whatever it would have displayed is now invisible, so the scan has to say so.
+				if ( $this->run_id > 0 && $this->runs ) {
+					$this->runs->add_shortcode_failure( $this->throwable_component( $e ) );
+				}
 			}
 			if ( $this->analysis_document_too_large( $html ) ) {
 				return array();

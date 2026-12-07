@@ -14,8 +14,13 @@ class Meow_WPMC_Runs {
 
 	private $core;
 	private $schema_ready = null;
+	// Why the last maybe_upgrade() or tables_exist() failed. Shown in the preflight, because
+	// "could not be created or upgraded" alone leaves support guessing which statement broke.
+	public $schema_error = null;
 	// Similar images counted by this request and not yet saved (see add_similar_found()).
 	private $similar_pending = 0;
+	// Shortcode render failures seen by this request and not yet saved (see add_shortcode_failure()).
+	private $shortcode_failures_pending = array();
 
 	public function __construct( $core ) {
 		$this->core = $core;
@@ -27,15 +32,23 @@ class Meow_WPMC_Runs {
 			return true;
 		}
 		$lock = get_option( self::SCHEMA_LOCK_OPTION, null );
-		if ( is_array( $lock ) && !empty( $lock['expires_at'] ) && (int) $lock['expires_at'] > time() ) return false;
+		$locked = 'Another request is upgrading the tables. Try again in a few minutes.';
+		if ( is_array( $lock ) && !empty( $lock['expires_at'] ) && (int) $lock['expires_at'] > time() ) {
+			$this->schema_error = $locked;
+			return false;
+		}
 		if ( $lock !== null ) delete_option( self::SCHEMA_LOCK_OPTION );
 		$token = wp_generate_uuid4();
-		if ( !add_option( self::SCHEMA_LOCK_OPTION, array( 'token' => $token, 'expires_at' => time() + 600 ), '', false ) ) return false;
+		if ( !add_option( self::SCHEMA_LOCK_OPTION, array( 'token' => $token, 'expires_at' => time() + 600 ), '', false ) ) {
+			$this->schema_error = $locked;
+			return false;
+		}
 
 		try {
 			wpmc_create_database();
 			if ( !$this->migrate_reference_indexes() ) return false;
 			if ( !$this->tables_exist( true ) ) return false;
+			$this->schema_error = null;
 			if ( $version < 2 ) {
 				delete_transient( 'wpmc_progress' );
 			}
@@ -94,11 +107,15 @@ class Meow_WPMC_Runs {
 		foreach ( $requirements as $name => $columns ) {
 			$table = $this->table( $name );
 			if ( !$table || $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) ) !== $table ) {
+				$this->schema_error = "Missing table $table. " . $wpdb->last_error;
 				return false;
 			}
 			foreach ( $columns as $column ) {
 				$found = $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM `$table` LIKE %s", $column ) );
-				if ( $found !== $column ) return false;
+				if ( $found !== $column ) {
+					$this->schema_error = "Missing column $table.$column. " . $wpdb->last_error;
+					return false;
+				}
 			}
 		}
 		$critical_indexes = array(
@@ -109,10 +126,16 @@ class Meow_WPMC_Runs {
 			array( $this->table( 'operations' ), 'request_issue_unique' ),
 		);
 		foreach ( $critical_indexes as $index ) {
-			if ( !$wpdb->get_var( $wpdb->prepare( "SHOW INDEX FROM `{$index[0]}` WHERE Key_name = %s", $index[1] ) ) ) return false;
+			if ( !$wpdb->get_var( $wpdb->prepare( "SHOW INDEX FROM `{$index[0]}` WHERE Key_name = %s", $index[1] ) ) ) {
+				$this->schema_error = "Missing index {$index[1]} on {$index[0]}. " . $wpdb->last_error;
+				return false;
+			}
 		}
 		$refs_table = $this->table( 'refs' );
-		if ( $wpdb->get_var( "SHOW INDEX FROM `$refs_table` WHERE Key_name = 'ref_hash_unique'" ) ) return false;
+		if ( $wpdb->get_var( "SHOW INDEX FROM `$refs_table` WHERE Key_name = 'ref_hash_unique'" ) ) {
+			$this->schema_error = "Obsolete index ref_hash_unique is still on $refs_table.";
+			return false;
+		}
 		$this->schema_ready = true;
 		return true;
 	}
@@ -318,6 +341,24 @@ class Meow_WPMC_Runs {
 		return isset( $counters['similar_found'] ) ? (int) $counters['similar_found'] : 0;
 	}
 
+	// A shortcode that crashed while rendering is skipped so the scan can go on, but whatever it
+	// would have displayed is invisible to the scan and may be listed as unused. Held and saved
+	// like similar_found, for the same reason. $source is the plugin or theme the crash came from.
+	public function add_shortcode_failure( $source ) {
+		// Only what a plugin folder or file name can hold: the dashboard renders it as HTML.
+		$this->shortcode_failures_pending[] = preg_replace( '/[^A-Za-z0-9._-]/', '', (string) $source );
+	}
+
+	public function shortcode_failures( $run_id ) {
+		$run = $this->get( $run_id );
+		$counters = $run ? $this->decode_json( $run->counters ) : array();
+		$failures = isset( $counters['shortcode_failures'] ) && is_array( $counters['shortcode_failures'] ) ? $counters['shortcode_failures'] : array();
+		return array(
+			'count' => isset( $failures['count'] ) ? (int) $failures['count'] : 0,
+			'sources' => isset( $failures['sources'] ) && is_array( $failures['sources'] ) ? array_values( $failures['sources'] ) : array(),
+		);
+	}
+
 	public function checkpoint( $run_id, $phase, $checkpoint = array(), $counters = null ) {
 		global $wpdb;
 		$run = $this->assert_writable( $run_id );
@@ -350,6 +391,17 @@ class Meow_WPMC_Runs {
 			$stored_counters['similar_found'] = ( isset( $stored_counters['similar_found'] ) ? (int) $stored_counters['similar_found'] : 0 ) + $this->similar_pending;
 		}
 
+		if ( $this->shortcode_failures_pending ) {
+			$failures = isset( $stored_counters['shortcode_failures'] ) && is_array( $stored_counters['shortcode_failures'] ) ? $stored_counters['shortcode_failures'] : array();
+			$sources = isset( $failures['sources'] ) && is_array( $failures['sources'] ) ? $failures['sources'] : array();
+			// Enough to name the culprits, without letting one broken plugin on every post grow the row.
+			$sources = array_slice( array_values( array_unique( array_merge( $sources, $this->shortcode_failures_pending ) ) ), 0, 10 );
+			$stored_counters['shortcode_failures'] = array(
+				'count' => ( isset( $failures['count'] ) ? (int) $failures['count'] : 0 ) + count( $this->shortcode_failures_pending ),
+				'sources' => $sources,
+			);
+		}
+
 		$phase_name = preg_replace( '/[^A-Za-z0-9_]/', '', (string) $phase );
 		$data = array(
 			'phase' => $phase_name,
@@ -379,6 +431,7 @@ class Meow_WPMC_Runs {
 			if ( !$current || $current->status !== $run->status ) return false;
 		}
 		$this->similar_pending = 0;
+		$this->shortcode_failures_pending = array();
 		$this->refresh_lock( $run_id );
 		return true;
 	}
@@ -1007,11 +1060,17 @@ class Meow_WPMC_Runs {
 		$table = $wpdb->prefix . 'mclean_refs';
 		$old_index = $wpdb->get_var( "SHOW INDEX FROM $table WHERE Key_name = 'ref_hash_unique'" );
 		if ( $old_index ) {
-			if ( $wpdb->query( "ALTER TABLE $table DROP INDEX ref_hash_unique" ) === false ) return false;
+			if ( $wpdb->query( "ALTER TABLE $table DROP INDEX ref_hash_unique" ) === false ) {
+				$this->schema_error = "Could not drop index ref_hash_unique on $table: " . $wpdb->last_error;
+				return false;
+			}
 		}
 		$new_index = $wpdb->get_var( "SHOW INDEX FROM $table WHERE Key_name = 'run_ref_hash_unique'" );
 		if ( !$new_index ) {
-			if ( $wpdb->query( "ALTER TABLE $table ADD UNIQUE KEY run_ref_hash_unique (run_id, ref_hash)" ) === false ) return false;
+			if ( $wpdb->query( "ALTER TABLE $table ADD UNIQUE KEY run_ref_hash_unique (run_id, ref_hash)" ) === false ) {
+				$this->schema_error = "Could not add index run_ref_hash_unique on $table: " . $wpdb->last_error;
+				return false;
+			}
 		}
 		return true;
 	}

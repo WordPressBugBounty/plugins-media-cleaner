@@ -110,7 +110,7 @@ SQL;
 		// Only mark it done once its references are actually stored: a crash between the two would
 		// otherwise leave the phase complete and its widgets unrecorded, which reads as unused.
 		$this->core->write_references();
-		if ( $journal ) $runs->update_work( $journal->id, 'complete', 0 );
+		if ( $journal && $runs->update_work( $journal->id, 'complete', 0 ) ) $this->core->checkpoint_made();
 	}
 
 	// Parse the posts for references (based on $limit and $limitsize for paging the scan)
@@ -164,8 +164,20 @@ SQL;
 		// Only at the beginning, check the Widgets and the Scan Once in the Parsers
 		if ( empty( $limit ) ) {
 			$this->core->log( "🏁 Extracting refs from content..." );
-			$this->scan_widgets_once();
-			$this->core->safe_do_action( 'wpmc_scan_once' );
+			// A scan-once parser over a large table (every term, every option) can need many
+			// requests. Each one checkpoints as it goes, so running out of budget here is a pause
+			// like any other: answer "not finished" and resume from the journal next request. Only
+			// a request that could not save a single checkpoint is stuck, and that must be loud.
+			try {
+				$this->scan_widgets_once();
+				$this->core->safe_do_action( 'wpmc_scan_once' );
+			}
+			catch ( Meow_WPMC_Transient_Exception $e ) {
+				$this->fail_if_first_item( $e, sprintf(
+					__( 'A parser cannot save any progress within this server request budget: %s Turn on the debug logs to see which one.', 'media-cleaner' ), $e->getMessage() ) );
+				$message = __( 'Still extracting references from the plugins and themes.', 'media-cleaner' );
+				return false;
+			}
 		}
 
 		$is_debug = $this->core->is_debug();
