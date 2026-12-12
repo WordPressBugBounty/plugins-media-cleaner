@@ -46,7 +46,7 @@ class Meow_WPMC_Core {
 	public $engine = null;
 	public $runs = null;
 	public $catch_timeout = true; // This will halt the plugin before reaching the PHP timeout.
-	public $types = "jpg|jpeg|jpe|gif|png|tiff|bmp|csv|svg|pdf|xls|xlsx|doc|docx|odt|wpd|rtf|tiff|mp3|mp4|mov|wav|lua|webp|avif|ico|woff2|woff|ttf|otf";
+	public $types = "jpg|jpeg|jpe|gif|png|tiff|bmp|csv|svg|pdf|xls|xlsx|doc|docx|odt|wpd|rtf|tiff|mp3|mp4|webm|mov|wav|lua|webp|avif|ico|woff2|woff|ttf|otf";
 	public $current_method = 'media';
 	public $servername = null; // meowapps.com (site URL without http/https)
 	public $site_url = null; // https://meowapps.com
@@ -756,16 +756,6 @@ class Meow_WPMC_Core {
 		}
 	}
 
-	function get_favicon() {
-			// Yoast SEO plugin
-			$vals = get_option( 'wpseo_titles' );
-			if ( !empty( $vals ) && isset( $vals['company_logo'] ) ) {
-				$url = $vals['company_logo'];
-				if ( $this->is_url( $url ) )
-					return $this->clean_url( $url );
-			}
-		}
-
 	function get_all_shortcodes_attributes( $html, $ids_attr = array(), $urls_attr = array() ) {
 		// Get all the shortcodes from html, and check for each attributes of the shortcode if it is an ID or a URL and add the value in an array to return
 		$urls_values = array();
@@ -970,13 +960,19 @@ class Meow_WPMC_Core {
 		// Replace the sanitized urls with the real ones to be sure to get them in the regex
 		$string = str_replace( '\\', '', $string );
 
-		$patterns = array(
+		// A URL is read twice: up to the last extension of its run of characters, and up to the
+		// first. A file name can hold an extension ("report.pdf.jpg"), so the first alone is not
+		// enough. But CSS puts nothing between two files that ends a URL ("url(a.jpg),url(b.jpg)",
+		// "url(a.jpg)}.icon{"), so the last alone reads them as one path that matches no file, and
+		// both are then reported as unused. A wrong reading is harmless: it matches nothing.
+		$patterns = array();
+		foreach ( array( '+', '+?' ) as $quantifier ) {
+			$file = '[^\s\"\'\>\<\?\#]' . $quantifier . '\.(' . $this->types . ')(?![A-Za-z0-9])';
 			// Full URLs with protocol
-			'/(https?:\/\/[^\s\"\'\>\<\?\#]+\.(' . $this->types . '))/i',
-			
+			$patterns[] = '/(https?:\/\/' . $file . ')/i';
 			// Relative URLs starting with /wp-content/uploads or /uploads (without protocol)
-			'/(\/(?:wp-content\/)?uploads\/[^\s\"\'\>\<\?\#]+\.(' . $this->types . '))/i',
-		);
+			$patterns[] = '/(\/(?:wp-content\/)?uploads\/' . $file . ')/i';
+		}
 
 		foreach ( $patterns as $pattern ) {
 			if ( preg_match_all( $pattern, $string, $matches ) ) {
@@ -1188,12 +1184,15 @@ class Meow_WPMC_Core {
 			}
 		}
 
-		// Background images
-		preg_match_all( "/url\(\'?\"?((https?:\/\/)?[^\\&\#\[\] \"\?]+\.(jpe?g|gif|png))\'?\"?/", $html, $res );
-		if ( !empty( $res ) && isset( $res[1] ) && count( $res[1] ) > 0 ) {
-			foreach ( $res[1] as $url ) {
-				if ( $this->is_url( $url ) )
-					array_push( $results, $this->clean_url( $url ) );
+		// Background images, read up to the last and up to the first extension, for the reason
+		// given in get_urls_from_string: minified CSS has no space between two url().
+		foreach ( array( '+', '+?' ) as $quantifier ) {
+			preg_match_all( "/url\(\'?\"?((https?:\/\/)?[^\\&\#\[\] \"\?]" . $quantifier . "\.(" . $this->types . "))(?![A-Za-z0-9])/i", $html, $res );
+			if ( !empty( $res ) && isset( $res[1] ) && count( $res[1] ) > 0 ) {
+				foreach ( $res[1] as $url ) {
+					if ( $this->is_url( $url ) )
+						array_push( $results, $this->clean_url( $url ) );
+				}
 			}
 		}
 
@@ -1245,7 +1244,7 @@ class Meow_WPMC_Core {
 
 		foreach ( $blocks as $block ) {
 
-			if ( strpos( $block['blockName'], $prefix ) === false ) {
+			if ( strpos( (string) $block['blockName'], $prefix ) === false ) {
 				continue;
 			}
 
@@ -3826,17 +3825,21 @@ class Meow_WPMC_Core {
 			if ( is_wp_error( $trash ) ) return $trash;
 			$existing = file_exists( $upload ) ? $upload : ( file_exists( $trash ) ? $trash : null );
 			if ( $expected === null ) {
-				if ( $existing ) return new WP_Error( 'wpmc_file_changed_since_scan', __( 'A file appeared after the scan. Run a new scan before cleanup.', 'media-cleaner' ) );
+				// The scan found no file here (metadata naming a size that is not on disk), and
+				// cleanup never moves such a path. Only uploads says whether it appeared since:
+				// a file of that name in the trash is a leftover of something else, and counting
+				// it refused the item after every scan, with nothing a new scan could change.
+				if ( file_exists( $upload ) ) return new WP_Error( 'wpmc_file_changed_since_scan', sprintf( __( 'A file appeared after the scan (%s). Run a new scan before cleanup.', 'media-cleaner' ), $relative ) );
 				continue;
 			}
-			if ( !$existing ) return new WP_Error( 'wpmc_file_changed_since_scan', __( 'A file disappeared after the scan. Run a new scan before cleanup.', 'media-cleaner' ) );
+			if ( !$existing ) return new WP_Error( 'wpmc_file_changed_since_scan', sprintf( __( 'A file disappeared after the scan (%s). Run a new scan before cleanup.', 'media-cleaner' ), $relative ) );
 			// A real fingerprint that no longer matches — including a file that has since
 			// become unsafe and now returns the sentinel — means the file changed.
 			if ( $mode === 'recover' ) continue;
 			$legacy = strpos( (string) $expected, 'v2:' ) !== 0;
 			$current = $this->file_fingerprint( $existing, $legacy );
 			if ( !hash_equals( (string) $expected, (string) $current ) ) {
-				return new WP_Error( 'wpmc_file_changed_since_scan', __( 'A file changed after the scan. Run a new scan before cleanup.', 'media-cleaner' ) );
+				return new WP_Error( 'wpmc_file_changed_since_scan', sprintf( __( 'A file changed after the scan (%s). Run a new scan before cleanup.', 'media-cleaner' ), $relative ) );
 			}
 		}
 		return true;

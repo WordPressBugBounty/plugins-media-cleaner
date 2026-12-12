@@ -994,13 +994,7 @@ class Meow_WPMC_Rest
 			), $run->id, 'extractReferences' );
 		}
 
-		// One honest line per batch. Every other total the console shows is summed from lines a parser
-		// happened to emit; this is the only place that knows what the batch as a whole cost, and the
-		// query count is what separates "slow PHP" from "hammering the database".
-		if ( $this->core->is_debug() ) {
-			$this->core->log( sprintf( '📊 Batch done: %d items, %d queries.',
-				$processed, max( 0, $wpdb->num_queries - $started_queries ) ) );
-		}
+		$this->log_batch( $processed, $started_queries );
 
 		$this->core->clean_ob();
 
@@ -1039,6 +1033,11 @@ class Meow_WPMC_Rest
 		$params = $this->request_json( $request );
 		$offset = isset( $params['offset'] ) ? max( 0, (int) $params['offset'] ) : 0;
 		$limit = min( 500, max( 1, (int) $this->core->get_option( 'analysis_buffer' ) ) );
+		if ( $offset === 0 ) {
+			$this->core->log( '🏁 Matching the duplicates...' );
+		}
+		global $wpdb;
+		$started_queries = $wpdb->num_queries;
 		$hashes = $this->engine->get_hash_duplicates( $offset, $limit );
 		$finished = count( $hashes ) < $limit;
 		$processed = 0;
@@ -1061,6 +1060,7 @@ class Meow_WPMC_Rest
 			$processed++;
 		}
 		$finished = !$yielded && $processed === count( $hashes ) && $finished;
+		$this->log_batch( $processed, $started_queries );
 
 		$response = [ 
 			'success' => true, 
@@ -1142,6 +1142,7 @@ class Meow_WPMC_Rest
 					$error = is_wp_error( $resolved_root ) ? $resolved_root : new WP_Error( 'wpmc_not_directory', __( 'The selected uploads path is not a directory.', 'media-cleaner' ), array( 'status' => 400 ) );
 					return $this->fail_run_response( $error, $run->id, 'retrieveFiles' );
 				}
+				$this->core->log( '🏁 Listing the files in uploads...' );
 				if ( !$this->core->runs->enqueue_work( $run->id, 'retrieveFiles', 'directory', $root ) ) {
 					throw new RuntimeException( __( 'Media Cleaner could not queue the uploads directory.', 'media-cleaner' ) );
 				}
@@ -1272,7 +1273,10 @@ class Meow_WPMC_Rest
 		// Save step progress at the beginning of media retrieval
 		if ( $limit === 0 ) {
 			$this->core->save_progress( 'retrieveMedia' );
+			$this->core->log( '🏁 Matching the Media Library against the references...' );
 		}
+		global $wpdb;
+		$started_queries = $wpdb->num_queries;
 		
 		// Pages keep coming for a few seconds, like the reference batches: a media check
 		// is cheap next to the cost of a request.
@@ -1299,6 +1303,7 @@ class Meow_WPMC_Rest
 		} while ( !$finished && !$yielded && microtime( true ) - $started < $this->core->batch_time_target() );
 		$next_offset = $limit + $processed;
 		$message = sprintf( __( "Retrieved %d targets.", 'media-cleaner' ), $processed );
+		$this->log_batch( $processed, $started_queries );
 
 		$this->core->save_progress( $finished ? 'retrieveMedia_finished' : 'retrieveMedia', array( 'limit' => $limit, 'limitSize' => $limitsize, 'next' => $next_offset, 'processed' => $processed ) );
 
@@ -1566,6 +1571,18 @@ class Meow_WPMC_Rest
 		) ), 200 );
 	}
 
+	// One honest line per request. Every other total the console shows is summed from lines a parser
+	// happened to emit; this is the only place that knows what the request as a whole cost, and the
+	// query count is what separates "slow PHP" from "hammering the database". It is also the
+	// heartbeat: matching writes nothing for a media that is unused, so without it a library full
+	// of unused files scrolls nothing for minutes and the scan looks frozen.
+	private function log_batch( $items, $started_queries ) {
+		if ( !$this->core->is_debug() ) return;
+		global $wpdb;
+		$this->core->log( sprintf( '📊 Batch done: %d items, %d queries.',
+			$items, max( 0, $wpdb->num_queries - $started_queries ) ) );
+	}
+
 	// The log is written for a human to read, and the console has to draw it. Turning one into the
 	// other is parsing either way; doing it here keeps it in the same file as the code that writes
 	// the lines, so a changed message and its reader stay next to each other — and it leaves the
@@ -1621,7 +1638,9 @@ class Meow_WPMC_Rest
 			) );
 		}
 		if ( preg_match( '/^📊 Batch done: (\d+) items, (\d+) queries/', $line, $m ) ) {
-			return $event( 'batch', __( 'Batch complete', 'media-cleaner' ), array(
+			// Not "complete": this row is often the last one on screen while the next request runs,
+			// and there it read as the scan having finished.
+			return $event( 'batch', __( 'Batch', 'media-cleaner' ), array(
 				'count' => (int) $m[1], 'queries' => (int) $m[2],
 			) );
 		}
@@ -1833,9 +1852,19 @@ class Meow_WPMC_Rest
 		return new WP_REST_Response( [ 'success' => true ], 200 );
 	}
 
+	/**
+	 * The page size of the results table. Its ceiling is the one of the posts_per_page
+	 * option, which is what the dashboard offers: a lower cap here returns fewer rows
+	 * than the pager counts on, and the rows in between are never shown.
+	 */
+	private function page_limit( $request ) {
+		$max = $this->core->option_ranges()['posts_per_page'][1];
+		return max( 1, min( $max, (int) $request->get_param( 'limit' ) ) );
+	}
+
 	function rest_reference_entries( $request ) {
 		global $wpdb;
-		$limit = max( 1, min( 100, (int) $request->get_param('limit') ) );
+		$limit = $this->page_limit( $request );
 		$skip = max( 0, (int) $request->get_param('skip') );
 		$orderBy = sanitize_text_field( $request->get_param('orderBy') );
 		$order = sanitize_text_field( $request->get_param('order') );
@@ -1882,6 +1911,7 @@ class Meow_WPMC_Rest
 		} else {
 			$posts_table = $wpdb->posts;
 			$search_like = '%' . $wpdb->esc_like( $search ) . '%';
+			$file_match = $this->ref_media_file_sql();
 			$entries = $wpdb->get_results(
 				$wpdb->prepare( "SELECT r.*
 					FROM $table_ref r
@@ -1890,10 +1920,11 @@ class Meow_WPMC_Rest
 					OR r.mediaUrl LIKE %s
 					OR r.originType LIKE %s
 					OR r.origin LIKE %s
-					OR p.post_title LIKE %s)
+					OR p.post_title LIKE %s
+					OR $file_match LIKE %s)
 					$where_sql
 					$order_sql
-					LIMIT %d, %d", $search_like, $search_like, $search_like, $search_like, $search_like, $skip, $limit
+					LIMIT %d, %d", $search_like, $search_like, $search_like, $search_like, $search_like, $search_like, $skip, $limit
 				)
 			);
 		}
@@ -2267,7 +2298,7 @@ class Meow_WPMC_Rest
 
 	function rest_entries( $request ) {
 		global $wpdb;
-		$limit = max( 1, min( 100, (int) $request->get_param('limit') ) );
+		$limit = $this->page_limit( $request );
 		$skip = max( 0, (int) $request->get_param('skip') );
 		$filterBy = sanitize_text_field( $request->get_param('filterBy') );
 		$orderBy = sanitize_text_field( $request->get_param('orderBy') );
@@ -2315,6 +2346,12 @@ class Meow_WPMC_Rest
 
 		$is_trash = $filterBy === 'trash';
 		$base = $this->core->upload_url;
+		// One query for the posts and one for their meta, instead of several per row:
+		// a page can hold a thousand media entries.
+		$post_ids = array_filter( array_map( 'intval', wp_list_pluck( $entries, 'postId' ) ) );
+		if ( !empty( $post_ids ) ) {
+			_prime_post_caches( array_unique( $post_ids ), false, true );
+		}
 		foreach ( $entries as $entry ) {
 			// An item that includes a file marked unsafe during the scan can never be
 			// cleaned (delete() refuses it), so the dashboard flags it and locks its
@@ -2587,8 +2624,7 @@ class Meow_WPMC_Rest
 			}
 		}
 
-		$this->core->log( sprintf( '📊 Batch done: %d items, %d queries.',
-			$attempted, max( 0, $wpdb->num_queries - $started_queries ) ) );
+		$this->log_batch( $attempted, $started_queries );
 		if ( $yielded ) {
 			$this->core->log( sprintf( '🍀 Yielded with %d of %d items left for the next request.',
 				max( 0, count( $ids ) - $attempted ), count( $ids ) ) );
@@ -2781,6 +2817,13 @@ class Meow_WPMC_Rest
 		) );
 	}
 
+	// A reference found by ID carries no URL, so a search by file name has to go through the
+	// attachment: otherwise a media that is in use looks like it has no reference at all.
+	private function ref_media_file_sql() {
+		global $wpdb;
+		return "( SELECT pm.meta_value FROM $wpdb->postmeta pm WHERE pm.post_id = r.mediaId AND pm.meta_key = '_wp_attached_file' LIMIT 1 )";
+	}
+
 	function count_references($search, $referenceFilter, $originTypes = array()) {
 		global $wpdb;
 		$table_ref = $wpdb->prefix . "mclean_refs";
@@ -2806,8 +2849,9 @@ class Meow_WPMC_Rest
 			LEFT JOIN $posts_table p ON r.origin = p.ID
 			WHERE r.run_id = %d $filter_sql
 			AND (r.mediaId LIKE %s OR r.mediaUrl LIKE %s OR r.originType LIKE %s
-			OR r.origin LIKE %s OR p.post_title LIKE %s)",
-			$run_id, $search_like, $search_like, $search_like, $search_like, $search_like
+			OR r.origin LIKE %s OR p.post_title LIKE %s
+			OR " . $this->ref_media_file_sql() . " LIKE %s)",
+			$run_id, $search_like, $search_like, $search_like, $search_like, $search_like, $search_like
 		) );
 	}
 

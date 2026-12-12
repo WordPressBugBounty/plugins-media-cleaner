@@ -332,6 +332,9 @@ SQL;
 	}
 
 	function extractRefsFromThumbnails( $limit, $limitsize, &$message = '', $post_id = null, &$processed = null ) {
+		if ( empty( $limit ) ) {
+			$this->core->log( "🏁 Extracting refs from Thumbnails..." );
+		}
 		$medias = $this->get_media_entries( $limit, $limitsize, false );
 		$processed = 0;
 		$yielded = false;
@@ -432,6 +435,9 @@ SQL;
 
 	// For each media, let's get a hash of the file and add it as a reference
 	function extractRefsFromDuplicates( $limit, $limitsize, &$message = '', $post_id = null, &$processed = null ) {
+		if ( empty( $limit ) ) {
+			$this->core->log( "🏁 Extracting refs from Duplicates..." );
+		}
 		$medias = $this->get_media_entries( $limit, $limitsize, false );
 		$processed = 0;
 		$yielded = false;

@@ -222,6 +222,10 @@ class Meow_WPMC_Support {
 			array_push( $unsupported, 'Uncode' );
 		}
 
+		if ( defined( 'US_CORE_VERSION' ) || defined( 'US_THEMENAME' ) ) {
+			array_push( $unsupported, 'Impreza' );
+		}
+
     if ( defined( 'MAILPOET_MINIMUM_REQUIRED_WP_VERSION' ) ) {
       array_push( $unsupported, 'Mailpoet' );
 		}

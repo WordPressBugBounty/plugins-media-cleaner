@@ -3,9 +3,9 @@ Contributors: TigrouMeow
 Tags: clean, images, media, media library, unused images
 Donate link: https://www.patreon.com/meowapps
 Requires at least: 6.0
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.1
-Stable tag: 7.3.9
+Stable tag: 7.4.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -57,6 +57,17 @@ This plugin is compatible with all media types, including retina and WebP versio
 5. Files you want to keep can be ignored, so they never come back in the results.
 
 == Changelog ==
+
+= 7.4.0 (2026/12/12) =
+* Add: Impreza support, images set in Additional Settings are detected as used.
+* Update: Divi parser now reads all potential URLs instead of hardcoded meta keys, and detects images used in CSS.
+* Update: Items per page can go above 100, and the selector moved to the top right of the table.
+* Update: Clearer wording and logs when a batch completes.
+* Fix: Bricks: images used only in a draft or a site version are detected as used.
+* Fix: Yoast: improved detection of referenced images.
+* Fix: Media types now include webm, and URLs found in CSS are registered as references.
+* Fix: A leftover file in the trash no longer blocks cleanup of a missing size, and changed-since-scan errors now show the file name.
+* Fix: Searching references now matches the file name for references stored by ID.
 
 = 7.3.9 (2026/12/07) =
 * Add: Scan: shortcodes that crash while rendering are now counted per run and shown as a warning on the dashboard and in the MCP results, instead of failing the scan.

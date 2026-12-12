@@ -5,7 +5,7 @@ if ( !class_exists( 'MeowKit_WPMC_Admin' ) ) {
   class MeowKit_WPMC_Admin {
     public static $loaded = false;
     public static $version = '5.1';
-    public static $admin_version = '5.3';
+    public static $admin_version = '5.5';
     public static $network_license_modal_added = false;
     public static $network_license_plugins = [];
 
@@ -569,7 +569,9 @@ if ( !class_exists( 'MeowKit_WPMC_Admin' ) ) {
           'manage_options',
           'meowapps-main-menu',
           [ $this, 'admin_meow_apps' ],
-          '',
+          // 'none', not '': an empty icon makes WordPress use dashicons-admin-generic, which 7.2
+          // renders as an inline SVG gear that showed behind the cat (12-2026).
+          'none',
           82
         );
         add_submenu_page(
@@ -603,6 +605,7 @@ if ( !class_exists( 'MeowKit_WPMC_Admin' ) ) {
           #toplevel_page_meowapps-main-menu .meowapps-menu-icon { width: 20px; height: auto; position: absolute; margin-left: -28px; margin-top: 3px; }
           #toplevel_page_meowapps-main-menu .wp-menu-image { display: block !important; position: relative; }
           #toplevel_page_meowapps-main-menu .wp-menu-image::before { display: none !important; }
+          #toplevel_page_meowapps-main-menu .wp-menu-image > svg { display: none !important; }
           #toplevel_page_meowapps-main-menu .wp-menu-image .meowapps-menu-icon-folded { display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, calc(-50% - 3px)); width: 20px; height: auto; }
           body.folded #toplevel_page_meowapps-main-menu .wp-menu-image .meowapps-menu-icon-folded { display: block; }
           body.folded #toplevel_page_meowapps-main-menu .meowapps-menu-icon { display: none; }
@@ -644,6 +647,7 @@ if ( !class_exists( 'MeowKit_WPMC_Admin' ) ) {
       foreach ( (array) $menu as $index => $item ) {
         if ( isset( $item[2] ) && $item[2] === 'meowapps-main-menu' ) {
           $menu[ $index ][0] = $title;
+          $menu[ $index ][6] = 'none';
         }
       }
     }
@@ -890,7 +894,11 @@ if ( !class_exists( 'MeowKit_WPMC_Admin' ) ) {
         'upload_max_filesize' => (string) ini_get( 'upload_max_filesize' ),
         'post_max_size' => (string) ini_get( 'post_max_size' ),
         'max_input_vars' => (string) ini_get( 'max_input_vars' ),
-        'https' => is_ssl(),
+        // The site's own address decides, not this request: behind a proxy or Cloudflare, is_ssl() can be
+        // false on a site every visitor reaches over HTTPS.
+        'https' => is_ssl() || 0 === strpos( home_url(), 'https://' ),
+        // A site on this computer (localhost, .local, .test...): no HTTPS there is normal, not a problem.
+        'local' => $this->is_local_site(),
         'multisite' => is_multisite(),
         'debug' => defined( 'WP_DEBUG' ) && WP_DEBUG,
         'debug_display' => defined( 'WP_DEBUG' ) && WP_DEBUG && ( !defined( 'WP_DEBUG_DISPLAY' ) || WP_DEBUG_DISPLAY ),
@@ -906,6 +914,15 @@ if ( !class_exists( 'MeowKit_WPMC_Admin' ) ) {
         'timezone' => wp_timezone_string(),
         'plugins' => $active,
       ];
+    }
+
+    private function is_local_site() {
+      $host = (string) wp_parse_url( home_url(), PHP_URL_HOST );
+      if ( in_array( $host, [ 'localhost', '127.0.0.1', '::1' ], true ) || filter_var( $host, FILTER_VALIDATE_IP ) ) {
+        return true;
+      }
+      return (bool) preg_match( '/\.(local|test|localhost|lan|internal)$/', $host )
+        || ( function_exists( 'wp_get_environment_type' ) && 'local' === wp_get_environment_type() );
     }
 
     private function cron_overdue_minutes() {

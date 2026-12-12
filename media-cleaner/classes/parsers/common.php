@@ -6,7 +6,7 @@ class MeowApps_WPMC_Parser_Common {
 
 	public function __construct() {
 
-		// Check theme and favicon
+		// Check theme
 		add_action( 'wpmc_scan_once', array( $this, 'scan_once' ), 10, 0 );
 
 		// Check widgets for IDs and URLs
@@ -26,10 +26,6 @@ class MeowApps_WPMC_Parser_Common {
 		$wpmc->get_images_from_themes( $theme_ids, $theme_urls );
 		$wpmc->add_reference_id( $theme_ids, 'THEME' );
 		$wpmc->add_reference_url( $theme_urls, 'THEME' );
-		$favicon = $wpmc->get_favicon();
-		if ( !empty( $favicon ) ) {
-			$wpmc->add_reference_url( $favicon, 'SITE ICON' );
-		}
 	}
 
 	function get_images_from_widget( $widget, &$ids, &$urls ) {
