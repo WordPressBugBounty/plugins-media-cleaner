@@ -58,6 +58,10 @@ class Meow_WPMC_Core {
 	private $regex_file = '/[A-Za-z0-9-_,.\(\)\s]+[.]{1}(MIMETYPES)/';
 
 	private $refcache = array();
+	// How many references this request has been handed so far, duplicates included. Only used to
+	// tell the dashboard's live view how many a post brought (see Meow_WPMC_Engine::live_post());
+	// the scan itself never reads it.
+	public $references_queued = 0;
 	private $progress_key = 'wpmc_progress';
 	private $run_id = 0;
 	private $run_config = array();
@@ -116,7 +120,7 @@ class Meow_WPMC_Core {
 		}
 
 		// Only initialize variables if we are on a relevant screen
-		$pages  = [ 'wpmc_dashboard', 'wpmc_settings', 'wpmc_storage' ];
+		$pages  = [ 'wpmc_dashboard', 'wpmc_settings' ];
 		$page = isset( $_GET["page"] ) ? sanitize_text_field( $_GET["page"] ) : '';
 		$is_wpmc_screen = in_array( $page, $pages );
 		
@@ -479,8 +483,22 @@ class Meow_WPMC_Core {
 	public function get_excluded_upload_dirs() {
 		return apply_filters( 'wpmc_excluded_dirs', array( '.', '..', 'wpmc-trash', '.htaccess', 'index.html', 'GeoIP.dat', 'GeoIPv6.dat',
 			'ptetmp', 'profiles', 'sites', 'bws_captcha_images', 'wp-personal-data-exports',
-			'wp-security-audit-log', 'maxmegamenu', 'woocommerce_uploads', 'wc-logs', 'bb-plugin', 'wpallimport', 'wpallexport', 'yith-gift-cards', 'siteground-optimizer-assets', 'elementor',
+			'wp-security-audit-log', 'maxmegamenu', 'woocommerce_uploads', 'edd', 'dlm_uploads', 'wc-logs', 'bb-plugin', 'wpallimport', 'wpallexport', 'yith-gift-cards', 'siteground-optimizer-assets', 'elementor',
 			'pb_backupbuddy', 'reports', 'utubevideo-cache', 'gravity_forms', 'ithemes-security' ) );
+	}
+
+	// A folder its owner closed to the web (EDD and WooCommerce downloads, membership files,
+	// backups) is private storage, not media: nothing on the site links to those files, so an
+	// uploads scan would list every one of them, and deleting them breaks what customers paid for.
+	// The names above cover the known ones; this covers the rest, and the servers where the
+	// .htaccess is the only sign. A rule inside <Files> or <FilesMatch> only blocks some file types
+	// (security plugins block .php in uploads that way), so those blocks are not read.
+	public function is_protected_upload_dir( $dir ) {
+		$htaccess = trailingslashit( $dir ) . '.htaccess';
+		if ( !is_file( $htaccess ) || !is_readable( $htaccess ) ) return false;
+		$rules = (string) @file_get_contents( $htaccess, false, null, 0, 8192 );
+		$rules = preg_replace( '#<(Files|FilesMatch)\b.*?</\1>#is', '', $rules );
+		return preg_match( '/^\s*(deny\s+from\s+all|require\s+all\s+denied)\b/mi', $rules ) === 1;
 	}
 
 	public function get_request_time_budget() {
@@ -1472,7 +1490,9 @@ class Meow_WPMC_Core {
 	}
 
 	// Store what is needed to explain one failure, and hand back the ID the user reads out to us.
-	public function create_support_bundle( $summary, $details = array() ) {
+	// With $report, the bundle carries that text instead of the log: it is something the plugin
+	// worked out for support (see MeowPro_WPMC_Sweep), not a failure to explain.
+	public function create_support_bundle( $summary, $details = array(), $report = null ) {
 		global $wpdb;
 		$table = $wpdb->prefix . 'mclean_support';
 		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) ) !== $table ) {
@@ -1485,18 +1505,18 @@ class Meow_WPMC_Core {
 			$body[] = $label . ': ' . $value;
 		}
 		$body[] = '';
-		$body[] = 'Error: ' . $summary;
+		$body[] = ( $report === null ? 'Error: ' : 'Report: ' ) . $summary;
 		foreach ( $details as $label => $value ) {
 			if ( $value === null || $value === '' || is_array( $value ) ) continue;
 			$body[] = $label . ': ' . $value;
 		}
 		$body[] = '';
-		$body[] = '=== Log (references omitted) ===';
+		$body[] = $report === null ? '=== Log (references omitted) ===' : '=== Report ===';
 
 		// Read from the end: the lines that explain a failure are the ones just before it. 512KB of
 		// raw log leaves a generous margin for the noise this is about to drop.
 		$path = $this->get_logs_path();
-		$log = ( $path && file_exists( $path ) ) ? $this->read_log_tail( $path, 512 * 1024 ) : '';
+		$log = ( $report === null && $path && file_exists( $path ) ) ? $this->read_log_tail( $path, 512 * 1024 ) : (string) $report;
 		$kept = array();
 		foreach ( explode( "\n", $log ) as $line ) {
 			$line = rtrim( $line );
@@ -3105,6 +3125,7 @@ class Meow_WPMC_Core {
 
 	private function queue_reference( $reference ) {
 		$this->refcache[] = $reference;
+		$this->references_queued++;
 		if ( count( $this->refcache ) >= 250 ) $this->write_references();
 	}
 
@@ -4521,6 +4542,8 @@ function wpmc_create_database() {
 		path TEXT NULL,
 		path_hash CHAR(64) NULL,
 		manifest LONGTEXT NULL,
+		possible_refs TEXT NULL,
+		ignored_refs TEXT NULL,
 		size BIGINT(20) UNSIGNED NULL,
 		ignored TINYINT(1) NOT NULL DEFAULT 0,
 		deleted TINYINT(1) NOT NULL DEFAULT 0,

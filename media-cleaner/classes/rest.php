@@ -77,6 +77,21 @@ class Meow_WPMC_Rest
 				'permission_callback' => array( $this->core, 'can_access_features' ),
 				'callback' => array( $this, 'rest_all_ids' ),
 			) );
+			register_rest_route( $this->namespace, '/sweep', array(
+				'methods' => 'POST',
+				'permission_callback' => array( $this->core, 'can_access_features' ),
+				'callback' => array( $this, 'rest_sweep' ),
+			) );
+			register_rest_route( $this->namespace, '/sweep_ignore', array(
+				'methods' => 'POST',
+				'permission_callback' => array( $this->core, 'can_access_features' ),
+				'callback' => array( $this, 'rest_sweep_ignore' ),
+			) );
+			register_rest_route( $this->namespace, '/sweep_estimate', array(
+				'methods' => 'GET',
+				'permission_callback' => array( $this->core, 'can_access_features' ),
+				'callback' => array( $this, 'rest_sweep_estimate' ),
+			) );
 			register_rest_route( $this->namespace, '/storage', array(
 				'methods' => 'GET',
 				'permission_callback' => array( $this->core, 'can_access_features' ),
@@ -859,8 +874,55 @@ class Meow_WPMC_Rest
 		return new WP_REST_Response( [ 'success' => true, 'data' => $num ], 200 );
 	}
 
+	// What a finished Deep Check found on the results on screen, or null when none finished.
+	private function deep_check() {
+		if ( !$this->admin->is_pro_user() || !$this->core->runs ) return null;
+		return $this->core->runs->fact( $this->core->get_run_id(), MeowPro_WPMC_Sweep::FACT );
+	}
+
+	// Sets aside, or restores, the marks coming from one source of a finished Deep Check (see MeowPro_WPMC_Sweep::ignore()).
+	function rest_sweep_ignore( $request ) {
+		$params = $this->request_json( $request );
+		if ( !$this->admin->is_pro_user() || empty( $params['source'] ) || !is_string( $params['source'] ) ) {
+			return $this->error_response( new WP_Error( 'wpmc_sweep_source_invalid', __( 'No valid source was provided.', 'media-cleaner' ), array( 'status' => 400 ) ) );
+		}
+		$sweep = new MeowPro_WPMC_Sweep( $this->core );
+		$result = $sweep->ignore( $params['source'], isset( $params['cursor'] ) ? absint( $params['cursor'] ) : 0, !empty( $params['restore'] ) );
+		if ( is_wp_error( $result ) ) return $this->error_response( $result );
+		return new WP_REST_Response( array( 'success' => true, 'data' => $result ), 200 );
+	}
+
+	function rest_sweep_estimate() {
+		$estimate = $this->admin->is_pro_user() && $this->core->get_run_id() > 0 ? ( new MeowPro_WPMC_Sweep( $this->core ) )->estimate() : null;
+		return new WP_REST_Response( array( 'success' => true, 'data' => $estimate ), 200 );
+	}
+
+	// Deep Check, one request at a time (see MeowPro_WPMC_Sweep).
+	function rest_sweep( $request ) {
+		if ( !$this->admin->is_pro_user() ) {
+			return $this->error_response( new WP_Error(
+				'wpmc_pro_required',
+				__( 'This feature is available to Pro users.', 'media-cleaner' ),
+				array( 'status' => 403 )
+			) );
+		}
+		$params = $this->request_json( $request );
+		$sweep = new MeowPro_WPMC_Sweep( $this->core );
+		$result = $sweep->step( isset( $params['cursor'] ) ? $params['cursor'] : null, $params );
+		if ( is_wp_error( $result ) ) return $this->error_response( $result );
+		return new WP_REST_Response( array( 'success' => true, 'data' => $result ), 200 );
+	}
+
 	function rest_all_ids( $request ) {
 		$params = $this->request_json( $request );
+		// Leaves out the items Deep Check marked, so everything else can be cleaned in one go.
+		$unmarked = !empty( $params['unmarkedOnly'] );
+		// "Unmarked" only means something once the whole database was read. Marks left by a check
+		// that stopped halfway cover the first tables only, and must not pass for an all-clear.
+		if ( $unmarked && !$this->deep_check() ) {
+			return $this->error_response( new WP_Error( 'wpmc_deep_check_incomplete',
+				__( 'Deep Check did not finish on these results. Run it again first.', 'media-cleaner' ), array( 'status' => 409 ) ) );
+		}
 		$src = isset( $params['source'] ) ? $params['source'] : null;
 		$search = isset( $params['search'] ) ? sanitize_text_field( $params['search'] ) : null;
 		$repair_mode = isset( $params['repairMode'] ) ? rest_sanitize_boolean( $params['repairMode'] ) : false;
@@ -874,9 +936,9 @@ class Meow_WPMC_Rest
 		$total = null;
 		$first_page = ( $cursor === 0 );
 		if ( $src === 'issues' ) {
-			$ids = $repair_mode ? $this->core->get_repair_ids( $search, $cursor, $limit ) : $this->get_issues_ids( $search, $cursor, $limit );
+			$ids = $repair_mode ? $this->core->get_repair_ids( $search, $cursor, $limit ) : $this->get_issues_ids( $search, $cursor, $limit, $unmarked );
 			if ( $first_page ) {
-				$total = $repair_mode ? (int) $this->core->get_count_of_issues_to_repair( $search ) : $this->count_issues( $search );
+				$total = $repair_mode ? (int) $this->core->get_count_of_issues_to_repair( $search ) : $this->count_issues( $search, $unmarked );
 			}
 		}
 		else if ( $src === 'ignored' ) {
@@ -1005,6 +1067,7 @@ class Meow_WPMC_Rest
 				'limit' => $limit + $processed,
 				'finished' => $finished,
 				'checked' => $processed,
+				'live' => $this->engine->live( true ),
 				'yielded' => !$finished && ( $chunk ?? $processed ) < $limitsize,
 				// The scan-once phase advances its own journal, not this cursor.
 				'progressed' => !$this->core->is_first_request_item(),
@@ -1229,6 +1292,7 @@ class Meow_WPMC_Rest
 				'data' => array(
 					'results' => array(),
 					'checked' => $checked,
+					'live' => $this->engine->live(),
 					'finished' => $finished,
 					'yielded' => $yielded,
 					'work_id' => (int) $work->id,
@@ -1317,6 +1381,7 @@ class Meow_WPMC_Rest
 				'finished' => $finished,
 				'results' => array(),
 				'checked' => $processed,
+				'live' => $this->engine->live(),
 				'yielded' => $yielded,
 			]	
 		];
@@ -2333,7 +2398,7 @@ class Meow_WPMC_Rest
 			$order_direction = $order === 'asc' ? 'ASC' : 'DESC';
 			$search_sql = empty( $search ) ? '' : $wpdb->prepare( 'AND path LIKE %s', '%' . $wpdb->esc_like( $search ) . '%' );
 			$entries = $wpdb->get_results( $wpdb->prepare(
-				"SELECT id, type, postId, path, size, ignored, deleted, issue, time, manifest
+				"SELECT id, type, postId, path, size, ignored, deleted, issue, time, manifest, possible_refs
 				FROM $table_scan
 				WHERE run_id = %d AND $filter_sql $search_sql
 				ORDER BY $order_column $order_direction
@@ -2345,6 +2410,14 @@ class Meow_WPMC_Rest
 		}
 
 		$is_trash = $filterBy === 'trash';
+		$deep_check = $this->deep_check();
+		$deep_checked = (bool) $deep_check;
+		// The sources whose owner is switched off or gone: a file found only there is shown as a
+		// probable leftover of a removed plugin.
+		$leftover_sources = array();
+		foreach ( $deep_checked && is_array( $deep_check['sources'] ) ? $deep_check['sources'] : array() as $source ) {
+			if ( in_array( $source['state'], array( 'inactive', 'none' ), true ) ) $leftover_sources[ $source['source'] ] = true;
+		}
 		$base = $this->core->upload_url;
 		// One query for the posts and one for their meta, instead of several per row:
 		// a page can hold a thousand media entries.
@@ -2360,6 +2433,23 @@ class Meow_WPMC_Rest
 				$manifest = json_decode( (string) $entry->manifest, true );
 				$entry->unsafe = is_array( $manifest ) && in_array( Meow_WPMC_Core::FINGERPRINT_UNSAFE, $manifest, true );
 				unset( $entry->manifest );
+			}
+			// Where Deep Check saw this file mentioned. The excerpts stay on the server: they are for
+			// the support report, and can hold whatever the site stores next to a file name.
+			if ( property_exists( $entry, 'possible_refs' ) ) {
+				// Marks from a check that did not finish are not shown: see rest_all_ids().
+				$hits = $deep_checked ? json_decode( (string) $entry->possible_refs, true ) : null;
+				$hits = is_array( $hits ) ? $hits : array();
+				$entry->possible_refs = array_map( function ( $hit ) {
+					return $hit['source'] . ' (' . $hit['row'] . ')';
+				}, $hits );
+				$entry->possible_refs_leftover = !empty( $hits ) && count( array_filter( $hits, function ( $hit ) use ( $leftover_sources ) {
+					return !isset( $leftover_sources[ MeowPro_WPMC_Sweep::group( $hit['source'] ) ] );
+				} ) ) === 0;
+				// Found by its ID only: a number between quotes, not a file name. Shown as the weaker mark.
+				$entry->possible_refs_by_id = !empty( $hits ) && count( array_filter( $hits, function ( $hit ) {
+					return substr( $hit['source'], -strlen( MeowPro_WPMC_Sweep::BY_ID ) ) !== MeowPro_WPMC_Sweep::BY_ID;
+				} ) ) === 0;
 			}
 			if ( $is_trash ) {
 				// The trash lives outside the uploads folder, so it has no public URL.
@@ -2734,9 +2824,10 @@ class Meow_WPMC_Rest
 		return $this->perform_item_operations( $request, 'repair', array( $this->core, 'repair' ) );
 	}
 
-	function get_issues_ids( $search, $cursor = 0, $limit = 100 ) {
+	function get_issues_ids( $search, $cursor = 0, $limit = 100, $unmarked = false ) {
 		global $wpdb;
 		$whereSql = empty($search) ? '' : $wpdb->prepare( "AND path LIKE %s", '%' . $wpdb->esc_like( $search ) . '%' );
+		if ( $unmarked ) $whereSql .= ' AND possible_refs IS NULL';
 		$table_scan = $wpdb->prefix . "mclean_scan";
 		$run_id = $this->core->get_run_id();
 		return $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM $table_scan WHERE run_id = %d AND ID > %d AND ignored = 0 AND deleted = 0 $whereSql ORDER BY ID ASC LIMIT %d", $run_id, $cursor, $limit ) );
@@ -2758,9 +2849,10 @@ class Meow_WPMC_Rest
 		return $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM $table_scan WHERE run_id = %d AND ID > %d AND deleted = 1 $whereSql ORDER BY ID ASC LIMIT %d", $run_id, $cursor, $limit ) );
 	}
 
-	function count_issues($search) {
+	function count_issues( $search, $unmarked = false ) {
 		global $wpdb;
 		$whereSql = empty($search) ? '' : $wpdb->prepare("AND path LIKE %s", ( '%' . $search . '%' ));
+		if ( $unmarked ) $whereSql .= ' AND possible_refs IS NULL';
 		$table_scan = $wpdb->prefix . "mclean_scan";
 		$run_id = $this->core->get_run_id();
 		return (int)$wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $table_scan WHERE run_id = %d AND ignored = 0 AND deleted = 0 $whereSql", $run_id ) );
@@ -2888,6 +2980,8 @@ class Meow_WPMC_Rest
 			FROM $table_scan WHERE run_id = %d AND ignored = 1 $whereSql", $run_id ) );
 		$trash = $wpdb->get_row( $wpdb->prepare( "SELECT COUNT(*) as entries, SUM(size) as size
 			FROM $table_scan WHERE run_id = %d AND deleted = 1 $whereSql", $run_id ) );
+		$possibly_used = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*)
+			FROM $table_scan WHERE run_id = %d AND ignored = 0 AND deleted = 0 AND possible_refs IS NOT NULL $whereSql", $run_id ) );
 		$references = $this->count_references($search, $reference_filter);
 		// The entries a Clean Library scan looks at, so the dashboard can tell what share of them it
 		// lists. Only meaningful for the whole list, not a search or the repair view.
@@ -2899,6 +2993,12 @@ class Meow_WPMC_Rest
 			'issues' => $issues->entries,
 			'issues_size' => $issues->size,
 			'ignored' => $ignored,
+			// Items Deep Check found mentioned somewhere no parser reads (see MeowPro_WPMC_Sweep).
+			'possibly_used' => $this->deep_check() ? $possibly_used : 0,
+			// Of those, the ones found only in data of plugins that are switched off or gone.
+			'deep_check_leftover' => $this->deep_check() && isset( $this->deep_check()['leftover'] ) ? $this->deep_check()['leftover'] : null,
+			// Where it found them, for the list that lets a source be ignored.
+			'deep_check_sources' => empty( $search ) && $this->deep_check() && is_array( $this->deep_check()['sources'] ) ? $this->deep_check()['sources'] : array(),
 			'trash' => $trash->entries,
 			'trash_size' => $trash->size,
 			'references' => $references,

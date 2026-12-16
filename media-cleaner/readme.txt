@@ -5,7 +5,7 @@ Donate link: https://www.patreon.com/meowapps
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 8.1
-Stable tag: 7.4.0
+Stable tag: 7.4.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -57,6 +57,21 @@ This plugin is compatible with all media types, including retina and WebP versio
 5. Files you want to keep can be ignored, so they never come back in the results.
 
 == Changelog ==
+
+= 7.4.1 (2026/12/15) =
+* Add: Deep Check: an optional second pass that reads the database as plain text for mentions of files in To Review, tags them as possibly used, adds Trash Unmarked, and saves a report for support.
+* Add: Storage is now a tab of the Media Cleaner page, showing what the site weighs, its largest entries, and recommendations as cards.
+* Update: Dashboard is now a tab with a new look: a scan box showing what is being checked, live counters, an activity wave, loading placeholders, and Expert Mode steps next to the scan.
+* Update: Scan button is smaller and opens into a Scan or Resume pill; a finished scan no longer opens a dialog, and scan details replace the results.
+* Update: A paused scan locks the scan method until it is resumed, started over or discarded.
+* Update: Settings now holds Advanced and a new Logs section, and Dashboard and Settings are back in the header.
+* Update: Stats wave mixes blue and orange dots in proportion to the files to review; rows can be selected by clicking them and the large-share warning can be dismissed.
+* Update: Buttons say Trash instead of Delete, unless Skip Trash is on.
+* Update: The uploads folder scan skips protected download folders (EDD, Download Monitor, and any folder closed to the web).
+* Fix: Scan: shortcodes now render against the post being analyzed, so a [gallery] without ids no longer counts every unattached image as used; dashboard and WP-CLI results match.
+* Fix: Deep Check refuses to start without enough memory, stops with a clear message on a row too large to read, and warns when the database size is unknown.
+* Fix: Dashboard: narrow window layout, empty toolbar hidden during a scan, Discard no longer locks the method when the scan was cancelled elsewhere, links open a tab the user can see, and the wave pauses on hidden tabs.
+* Fix: Meow Apps tile no longer says No scan yet next to older results, the dashboard stopped repeating whose results are shown, the empty state opens Database Cleaner when installed, and Storage reports a failed load.
 
 = 7.4.0 (2026/12/12) =
 * Add: Impreza support, images set in Additional Settings are detected as used.

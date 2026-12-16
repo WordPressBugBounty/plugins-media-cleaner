@@ -11,6 +11,69 @@ class Meow_WPMC_Engine {
 	}
 
 	/*
+		LIVE VIEW
+		What the dashboard shows while a scan runs: a few of the items this request looked at,
+		and how many it found used or not. It is written after each decision is made and nothing
+		in the scan reads it back, so it can never change what a scan finds.
+	*/
+
+	// A request can check hundreds of items; the dashboard only has time to show a few.
+	const LIVE_ITEMS = 8;
+	private $live = array( 'items' => array(), 'used' => 0, 'unused' => 0 );
+
+	function live( $count_references = false ) {
+		if ( !$count_references ) return $this->live;
+		// The references stored so far, counted the way the References tab counts them. What the
+		// parsers hand over is about twice that before duplicates are merged, so counting those
+		// would show a number that drops when the scan ends. Only asked for by the requests that
+		// add references: on a run of 300,000 it is answered from run_origin_index in about 25 ms
+		// (270 ms in the free version, whose filter reads every key).
+		global $wpdb;
+		$stored = $wpdb->get_var( $wpdb->prepare(
+			"SELECT COUNT(r.id) FROM {$wpdb->prefix}mclean_refs r WHERE r.run_id = %d" . $this->core->hidden_refs_sql( 'r.originType' ),
+			$this->core->get_run_id() ) );
+		return $this->live + array( 'refs' => (int) $stored );
+	}
+
+	private function live_has_room() {
+		return count( $this->live['items'] ) < self::LIVE_ITEMS;
+	}
+
+	private function live_target( $used, $name, $thumb, $media_id = null ) {
+		$this->live[ $used ? 'used' : 'unused' ]++;
+		if ( !$this->live_has_room() ) return;
+		$this->live['items'][] = array(
+			'kind' => $used ? 'used' : 'unused',
+			'name' => (string) $name,
+			'thumb' => $thumb ? $thumb : null,
+			'detail' => $used && $media_id ? $this->live_origin( $media_id ) : null,
+		);
+	}
+
+	// Where a used media was found, as the References tab names it. One of possibly several.
+	private function live_origin( $media_id ) {
+		global $wpdb;
+		$origin = $wpdb->get_var( $wpdb->prepare( "SELECT originType FROM {$wpdb->prefix}mclean_refs WHERE run_id = %d AND mediaId = %d LIMIT 1",
+			$this->core->get_run_id(), $media_id ) );
+		return $origin ? (string) $origin : null;
+	}
+
+	private function live_post( $post_id, $references ) {
+		if ( !$this->live_has_room() ) return;
+		$post = get_post( $post_id );
+		if ( !$post ) return;
+		$type = get_post_type_object( $post->post_type );
+		$thumb = get_the_post_thumbnail_url( $post, 'thumbnail' );
+		$this->live['items'][] = array(
+			'kind' => 'read',
+			'name' => $post->post_title !== '' ? $post->post_title : '#' . $post->ID,
+			'thumb' => $thumb ? $thumb : null,
+			'detail' => $type ? $type->labels->singular_name : $post->post_type,
+			'refs' => (int) $references,
+		);
+	}
+
+	/*
 		STEP 1: Parse the content, and look for references
 	*/
 
@@ -200,6 +263,15 @@ SQL;
 			}
 
 			// Check content
+			$references_before = $this->core->references_queued;
+			// Shortcodes are rendered to find the images they output, and many of them answer for
+			// "the current post". Without one, WordPress's own [gallery] lists the attachments of
+			// post 0, which is every unattached image of the site, and all of them were counted as
+			// used. Whether that happened depended on which plugin answered the shortcode in this
+			// kind of request, so the dashboard and WP-CLI disagreed. The scanned post is the
+			// current post while it is analysed, as it is when a visitor opens it.
+			$outer_post = isset( $GLOBALS['post'] ) ? $GLOBALS['post'] : null;
+			$GLOBALS['post'] = get_post( $post );
 			try {
 				if ( $check_content ) {
 					$this->core->safe_do_action( 'wpmc_scan_postmeta', $post );
@@ -213,6 +285,9 @@ SQL;
 				$yielded = true;
 				break;
 			}
+			finally {
+				$GLOBALS['post'] = $outer_post;
+			}
 
 			// Extra scanning methods
 			// do_action( 'wpmc_scan_extra', $post );
@@ -222,6 +297,7 @@ SQL;
 				$this->core->log( "✓ Completed post ID: $post in {$elapsed_ms}ms" );
 			}
 
+			$this->live_post( $post, $this->core->references_queued - $references_before );
 			$this->core->timeout_check_additem();
 			$processed++;
 		}
@@ -938,7 +1014,11 @@ SQL;
 	}
 
 	function check_media( $media ) {
-		return $this->core->check_media( $media );
+		$used = $this->core->check_media( $media );
+		$file = get_post_meta( $media, '_wp_attached_file', true );
+		$this->live_target( $used, $file ? $file : '#' . $media,
+			$this->live_has_room() ? wp_get_attachment_image_url( $media, 'thumbnail' ) : null, $media );
+		return $used;
 	}
 
 	function check_file( $file ) {
@@ -949,6 +1029,11 @@ SQL;
 		if ( !$used ) {
 			$this->core->add_issue( $file, is_string( $issue ) ? $issue : 'NO_CONTENT' );
 		}
+		// ponytail: the live view gets the file itself as its picture, since a file outside the
+		// Library has no thumbnail. At most LIVE_ITEMS per request; serve a resized copy if large
+		// originals make the dashboard heavy.
+		$is_image = $this->live_has_room() && $this->core->is_image_extension( pathinfo( (string) $file, PATHINFO_EXTENSION ) );
+		$this->live_target( $used, $file, $is_image ? trailingslashit( wp_upload_dir()['baseurl'] ) . ltrim( (string) $file, '/' ) : null );
 		return $used;
 	}
 

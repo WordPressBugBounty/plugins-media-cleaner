@@ -97,7 +97,8 @@ class Meow_WPMC_Uploads_Estimate {
 		$directories = new RecursiveCallbackFilterIterator(
 			new RecursiveDirectoryIterator( $basedir, FilesystemIterator::SKIP_DOTS ),
 			function ( $file ) use ( $excluded ) {
-				return !$file->isLink() && !in_array( $file->getFilename(), $excluded, true );
+				return !$file->isLink() && !in_array( $file->getFilename(), $excluded, true )
+					&& !( $file->isDir() && $this->core->is_protected_upload_dir( $file->getPathname() ) );
 			}
 		);
 		$files = 0;

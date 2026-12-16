@@ -11,7 +11,7 @@ class Meow_WPMC_Admin extends MeowKit_WPMC_Admin {
 
     // Load the scripts only if they are needed by the current screen
     $page = isset( $_GET["page"] ) ? sanitize_text_field( $_GET["page"] ) : '';
-    $is_wpmc_screen = in_array( $page, [ 'wpmc_dashboard', 'wpmc_settings', 'wpmc_storage' ] );
+    $is_wpmc_screen = in_array( $page, [ 'wpmc_dashboard', 'wpmc_settings' ] );
     $is_meowapps_dashboard = $page === 'meowapps-main-menu';
     if ( $is_meowapps_dashboard || $is_wpmc_screen ) {
       add_action( 'admin_enqueue_scripts', array( $this, 'admin_enqueue_scripts' ) );
@@ -57,6 +57,8 @@ class Meow_WPMC_Admin extends MeowKit_WPMC_Admin {
       'domain' => WPMC_DOMAIN,
       'is_pro' => class_exists( 'MeowPro_WPMC_Core' ),
       'is_registered' => !!$this->is_registered(),
+      // The empty state suggests Database Cleaner: when it is already here, it links to it instead.
+      'has_database_cleaner' => defined( 'DBCLNR_VERSION' ),
       // A newer Pro version this inactive license cannot download, set by common/premium/renewal.php.
       'renewal' => apply_filters( 'wpmc_meowapps_renewal', null ),
       // Installed vs latest version for the header line, also from common/premium/renewal.php.
@@ -67,6 +69,9 @@ class Meow_WPMC_Admin extends MeowKit_WPMC_Admin {
 			'schema_ready' => $this->core->runs ? $this->core->runs->tables_exist() : false,
       // Decides whether the scan needs its translation-resolving step at all.
       'is_multilingual' => $this->core->is_multilingual(),
+      // The dashboard and the settings are tabs of one page: each right shows its own tabs.
+      'can_use' => $this->core->can_access_features(),
+      'can_setup' => $this->core->can_access_settings(),
       'options' => $options
     ] );
   }

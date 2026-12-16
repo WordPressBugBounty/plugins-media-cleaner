@@ -5,7 +5,7 @@ class Meow_WPMC_Runs {
 	// 6 and 7 were used during development and never released, so no site in the wild
 	// carries them. That is why the first migration after 5 is 8: a development site
 	// still stamped 6 or 7 would otherwise skip it.
-	const SCHEMA_VERSION = 8;
+	const SCHEMA_VERSION = 10;
 	const LOCK_OPTION = 'wpmc_scan_lock';
 	const ACTIVE_RUN_OPTION = 'wpmc_active_run_id';
 	const SCHEMA_OPTION = 'wpmc_schema_version';
@@ -97,7 +97,7 @@ class Meow_WPMC_Runs {
 		if ( !$refresh && $this->schema_ready !== null ) return $this->schema_ready;
 		$this->schema_ready = false;
 		$requirements = array(
-			'scan' => array( 'run_id', 'path_hash', 'manifest', 'deleted', 'ignored' ),
+			'scan' => array( 'run_id', 'path_hash', 'manifest', 'possible_refs', 'deleted', 'ignored' ),
 			'refs' => array( 'run_id', 'mediaUrl_hash', 'ref_hash' ),
 			'runs' => array( 'status', 'phase', 'checkpoint', 'heartbeat_at' ),
 			'work' => array( 'run_id', 'target_hash', 'snapshot_token', 'cursor_value', 'status' ),
@@ -339,6 +339,27 @@ class Meow_WPMC_Runs {
 		$run = $this->get( $run_id );
 		$counters = $run ? $this->decode_json( $run->counters ) : array();
 		return isset( $counters['similar_found'] ) ? (int) $counters['similar_found'] : 0;
+	}
+
+	// Something learned about a finished run after it was published (Deep Check's outcome), kept
+	// with the run so it is forgotten with it. Null removes it.
+	public function set_fact( $run_id, $name, $value ) {
+		global $wpdb;
+		$run = $this->get( $run_id );
+		if ( !$run ) return false;
+		$counters = $this->decode_json( $run->counters );
+		if ( $value === null ) unset( $counters[ $name ] );
+		else $counters[ $name ] = $value;
+		// Never write a failed encoding: it would wipe every other counter of the run.
+		$json = wp_json_encode( $counters );
+		if ( $json === false ) return false;
+		return $wpdb->update( $this->table( 'runs' ), array( 'counters' => $json ), array( 'id' => (int) $run_id ) ) !== false;
+	}
+
+	public function fact( $run_id, $name ) {
+		$run = $this->get( $run_id );
+		$counters = $run ? $this->decode_json( $run->counters ) : array();
+		return isset( $counters[ $name ] ) ? $counters[ $name ] : null;
 	}
 
 	// A shortcode that crashed while rendering is skipped so the scan can go on, but whatever it

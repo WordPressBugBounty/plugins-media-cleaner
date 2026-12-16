@@ -35,8 +35,14 @@ class Meow_WPMC_Status {
 		$run = $runs->get( $runs->get_active_id() );
 		if ( !$run || $run->status !== 'completed' ) {
 			if ( !$todos ) {
+				// Results from before the runs existed are still listed on the dashboard, so
+				// "No scan yet" next to them would read as a contradiction.
+				$older = (int) $wpdb->get_var( $wpdb->prepare(
+					'SELECT COUNT(*) FROM ' . $runs->table( 'scan' ) . ' WHERE run_id = %d AND deleted = 0 AND ignored = 0',
+					(int) $this->core->get_run_id()
+				) );
 				$todos[] = array(
-					'text' => __( 'No scan yet', 'media-cleaner' ),
+					'text' => $older > 0 ? __( 'Results from an older scan', 'media-cleaner' ) : __( 'No scan yet', 'media-cleaner' ),
 					'severity' => 'info',
 					'action' => array( 'label' => __( 'Scan', 'media-cleaner' ), 'url' => $dashboard ),
 				);
