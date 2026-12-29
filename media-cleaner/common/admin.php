@@ -473,15 +473,18 @@ if ( !class_exists( 'MeowKit_WPMC_Admin' ) ) {
     /**
      * Tagged link to the store, so a click on "Get the Pro Version" shows up in the sale's
      * attribution (utm_* are saved on each order) instead of arriving as an anonymous visit.
+     * It opens the plugin's own page: on the homepage, 3 in 10 never found their plugin (2026-12).
      */
     public function pro_url( $medium ) {
       $slug = basename( dirname( $this->mainfile ) );
       $slug = preg_replace( '/-pro$/', '', $slug );
+      // The add-ons only have a store page.
+      $page = strpos( $slug, 'mwai-' ) === 0 ? 'products/' . $slug : $slug;
       return add_query_arg( [
         'utm_source'   => $slug,
         'utm_medium'   => $medium,
         'utm_campaign' => 'get-pro',
-      ], 'https://meowapps.com/' );
+      ], 'https://meowapps.com/' . $page . '/' );
     }
 
     public function nice_name_from_file( $file ) {

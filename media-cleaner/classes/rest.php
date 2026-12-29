@@ -122,6 +122,7 @@ class Meow_WPMC_Rest
 					'order' => array( 'required' => false, 'default' => 'desc' ),
 					'search' => array( 'required' => false ),
 					'repairMode' => array( 'required' => false, 'default' => false ),
+					'markedOnly' => array( 'required' => false, 'default' => false ),
 				)
 			) );
 
@@ -2391,7 +2392,11 @@ class Meow_WPMC_Rest
 				'all' => 'deleted = 0',
 			);
 			$filter_sql = isset( $filters[ $filterBy ] ) ? $filters[ $filterBy ] : $filters['all'];
-			$total = $filterBy === 'issues' ? $this->count_issues( $search ) : ( $filterBy === 'ignored' ? $this->count_ignored( $search ) : ( $filterBy === 'trash' ? $this->count_trash( $search ) : 0 ) );
+			// To Review, narrowed to what Deep Check marked. As for the marks themselves, a check that
+			// did not finish counts for nothing: see rest_all_ids().
+			$marked_only = $filterBy === 'issues' && rest_sanitize_boolean( $request->get_param('markedOnly') ) && $this->deep_check();
+			if ( $marked_only ) $filter_sql .= ' AND possible_refs IS NOT NULL';
+			$total = $marked_only ? $this->count_issues( $search ) - $this->count_issues( $search, true ) : ( $filterBy === 'issues' ? $this->count_issues( $search ) : ( $filterBy === 'ignored' ? $this->count_ignored( $search ) : ( $filterBy === 'trash' ? $this->count_trash( $search ) : 0 ) ) );
 
 			$allowed_order = array( 'id', 'type', 'postId', 'time', 'path', 'size', 'issue' );
 			$order_column = in_array( $orderBy, $allowed_order, true ) ? $orderBy : 'id';
@@ -2987,9 +2992,13 @@ class Meow_WPMC_Rest
 		// lists. Only meaningful for the whole list, not a search or the repair view.
 		$library = ( $repair_mode || !empty( $search ) ) ? null
 			: (int) $this->engine->count_media_entries( $this->core->get_option( 'attach_is_use' ) );
+		// With Images Only or Attached Images, that is only a part of the Media Library, and the
+		// dashboard must not call it the library: people read it as a wrong total.
+		$library_narrowed = (bool) ( $this->core->get_option( 'attach_is_use' ) || $this->core->get_option( 'images_only' ) );
 
 		return new WP_REST_Response( [ 'success' => true, 'data' => array(
 			'library' => $library,
+			'library_narrowed' => $library_narrowed,
 			'issues' => $issues->entries,
 			'issues_size' => $issues->size,
 			'ignored' => $ignored,

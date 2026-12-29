@@ -3,14 +3,14 @@
 // The free version does not scan the uploads folder, but it can tell people what such a scan
 // would find on their own site: a real number is the only honest way to show what Pro adds when
 // no page builder is involved. It is a lower bound by design. It only counts media files the
-// Library does not know at all, skips the retina and WebP copies Pro matches to an original, and
+// Library does not know at all, skips the retina, WebP and AVIF copies Pro matches to an original, and
 // stops on a time budget, so whatever it says, Pro finds at least that much.
 class Meow_WPMC_Uploads_Estimate {
 
 	const TRANSIENT = 'wpmc_uploads_estimate';
 	const BUDGET = 3;
 	const MAX_KNOWN_PATHS = 300000;
-	const MEDIA_EXTENSIONS = '/\.(jpe?g|jpe|png|gif|avif|bmp|tiff?|svg|pdf|mp4|m4v|mov|webm|mp3|m4a|wav|ogg)$/i';
+	const MEDIA_EXTENSIONS = '/\.(jpe?g|jpe|png|gif|bmp|tiff?|svg|pdf|mp4|m4v|mov|webm|mp3|m4a|wav|ogg)$/i';
 
 	private $core;
 	private $deadline = 0;

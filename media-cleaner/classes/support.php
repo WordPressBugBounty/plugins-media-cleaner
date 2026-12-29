@@ -315,6 +315,21 @@ class Meow_WPMC_Support {
       array_push( $unsupported, 'Eventin' );
     }
 
+    // PublishPress Authors
+    if ( defined( 'PP_AUTHORS_VERSION' ) ) {
+      array_push( $unsupported, 'PublishPress Authors' );
+    }
+
+    // LoginPress
+    if ( defined( 'LOGINPRESS_VERSION' ) ) {
+      array_push( $unsupported, 'LoginPress' );
+    }
+
+    // ProfilePress (formerly WP User Avatar)
+    if ( defined( 'PPRESS_VERSION_NUMBER' ) ) {
+      array_push( $unsupported, 'ProfilePress' );
+    }
+
     return $unsupported;
   }
 }

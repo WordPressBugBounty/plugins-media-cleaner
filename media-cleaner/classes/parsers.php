@@ -5,6 +5,7 @@ class Meow_WPMC_Parsers {
 	public function __construct() {
 		// require_once( ABSPATH . 'wp-admin/includes/plugin.php' );   // mm change
 		require_once( 'parsers/common.php' );
+		require_once( 'parsers/menus.php' );
 
 		if ( function_exists( 'parse_blocks' ) )
 			require_once( 'parsers/blocks.php' );
@@ -20,9 +21,6 @@ class Meow_WPMC_Parsers {
 
 		if ( function_exists( 'mc_show_sidebar' ) )
 			require_once( 'parsers/my-calendar.php' );
-
-		if ( class_exists( 'Mega_Menu' ) )
-			require_once( 'parsers/maxmegamenu.php' );
 
 		if ( class_exists( 'WPSEO_Options' ) )
 			require_once( 'parsers/wpseo.php' );
