@@ -5,7 +5,7 @@ Donate link: https://www.patreon.com/meowapps
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 8.1
-Stable tag: 7.4.2
+Stable tag: 7.5.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -13,7 +13,7 @@ Find and delete unused images and media files, fix broken entries, with a trash 
 
 == Description ==
 
-Media Cleaner is a powerful plugin that helps you clean up your WordPress media library by deleting unused media entries and files, as well as fixing broken entries. With an internal trash feature, you can preview and confirm changes before permanently deleting anything. Plus, Media Cleaner uses smart analysis to ensure compatibility with specific plugins and themes. 
+Media Cleaner is a powerful plugin that helps you clean up your WordPress media library by deleting unused media entries and files, as well as fixing broken entries. With an internal trash feature, you can remove unused images and media without worry: preview and confirm changes before permanently deleting anything. Plus, Media Cleaner uses smart analysis to ensure compatibility with specific plugins and themes. 
 
 Use it alongside [Database Cleaner](https://wordpress.org/plugins/database-cleaner/) for the ultimate clean-up experience.
 
@@ -56,6 +56,13 @@ This plugin is compatible with all media types, including retina and WebP versio
 5. Files you want to keep can be ignored, so they never come back in the results.
 
 == Changelog ==
+
+= 7.5.0 (2027/01/01) =
+* Add: Support for A WP Life galleries (thanks Jim), Envira Gallery (thanks Sheryl) and Formidable Forms (thanks Marla), including their files in the uploads scan.
+* Add: Search now also finds media by title.
+* Update: The AVIF and WebP copies made by Modern Image Formats and the favicons of RealFaviconGenerator are now kept (thanks Jörg).
+* Update: Recover All and Empty Trash are hidden during a search, and Trash All now always warns when it covers a large share of the library.
+* Fix: Export Results, Scan Details, the folder picker and the Storage tab now work on sites with plain addresses (?p=1).
 
 = 7.4.2 (2026/12/29) =
 * Add: Parsers: ProfilePress (user avatars, default avatar, form uploads, covers), PublishPress Authors, and LoginPress.

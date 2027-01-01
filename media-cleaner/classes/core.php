@@ -484,7 +484,7 @@ class Meow_WPMC_Core {
 		return apply_filters( 'wpmc_excluded_dirs', array( '.', '..', 'wpmc-trash', '.htaccess', 'index.html', 'GeoIP.dat', 'GeoIPv6.dat',
 			'ptetmp', 'profiles', 'sites', 'bws_captcha_images', 'wp-personal-data-exports',
 			'wp-security-audit-log', 'maxmegamenu', 'woocommerce_uploads', 'edd', 'dlm_uploads', 'wc-logs', 'bb-plugin', 'wpallimport', 'wpallexport', 'yith-gift-cards', 'siteground-optimizer-assets', 'elementor',
-			'pb_backupbuddy', 'reports', 'utubevideo-cache', 'gravity_forms', 'ithemes-security' ) );
+			'pb_backupbuddy', 'reports', 'utubevideo-cache', 'gravity_forms', 'ithemes-security', 'fbrfg' ) );
 	}
 
 	// A folder its owner closed to the web (EDD and WooCommerce downloads, membership files,
@@ -2289,6 +2289,17 @@ class Meow_WPMC_Core {
 		$repair->path = preg_replace( '/' . $regex . '/i', '$1', stripslashes( $repair->path ) );
 		$repair->child_ids = $repair->child_ids ? explode( ',', $repair->child_ids ) : [];
 		return $repair;
+	}
+
+	// The results are searched by path and, for a Media entry, by the title shown above it. The list, the counts
+	// and the bulk actions all go through here: what gets deleted has to be exactly what was found.
+	function search_sql( $search ) {
+		global $wpdb;
+		if ( empty( $search ) ) {
+			return '';
+		}
+		$like = '%' . $wpdb->esc_like( $search ) . '%';
+		return $wpdb->prepare( "AND ( path LIKE %s OR ( type = 1 AND postId IN ( SELECT ID FROM $wpdb->posts WHERE post_title LIKE %s ) ) )", $like, $like );
 	}
 
 	function get_issues_to_repair( $order_by = 'id', $order = 'asc', $search = '', $skip = 0, $limit = 10 ) {

@@ -2401,7 +2401,7 @@ class Meow_WPMC_Rest
 			$allowed_order = array( 'id', 'type', 'postId', 'time', 'path', 'size', 'issue' );
 			$order_column = in_array( $orderBy, $allowed_order, true ) ? $orderBy : 'id';
 			$order_direction = $order === 'asc' ? 'ASC' : 'DESC';
-			$search_sql = empty( $search ) ? '' : $wpdb->prepare( 'AND path LIKE %s', '%' . $wpdb->esc_like( $search ) . '%' );
+			$search_sql = $this->core->search_sql( $search );
 			$entries = $wpdb->get_results( $wpdb->prepare(
 				"SELECT id, type, postId, path, size, ignored, deleted, issue, time, manifest, possible_refs
 				FROM $table_scan
@@ -2831,7 +2831,7 @@ class Meow_WPMC_Rest
 
 	function get_issues_ids( $search, $cursor = 0, $limit = 100, $unmarked = false ) {
 		global $wpdb;
-		$whereSql = empty($search) ? '' : $wpdb->prepare( "AND path LIKE %s", '%' . $wpdb->esc_like( $search ) . '%' );
+		$whereSql = $this->core->search_sql( $search );
 		if ( $unmarked ) $whereSql .= ' AND possible_refs IS NULL';
 		$table_scan = $wpdb->prefix . "mclean_scan";
 		$run_id = $this->core->get_run_id();
@@ -2840,7 +2840,7 @@ class Meow_WPMC_Rest
 
 	function get_ignored_ids( $search, $cursor = 0, $limit = 100 ) {
 		global $wpdb;
-		$whereSql = empty($search) ? '' : $wpdb->prepare( "AND path LIKE %s", '%' . $wpdb->esc_like( $search ) . '%' );
+		$whereSql = $this->core->search_sql( $search );
 		$table_scan = $wpdb->prefix . "mclean_scan";
 		$run_id = $this->core->get_run_id();
 		return $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM $table_scan WHERE run_id = %d AND ID > %d AND ignored = 1 $whereSql ORDER BY ID ASC LIMIT %d", $run_id, $cursor, $limit ) );
@@ -2848,7 +2848,7 @@ class Meow_WPMC_Rest
 
 	function get_trash_ids( $search, $cursor = 0, $limit = 100 ) {
 		global $wpdb;
-		$whereSql = empty($search) ? '' : $wpdb->prepare( "AND path LIKE %s", '%' . $wpdb->esc_like( $search ) . '%' );
+		$whereSql = $this->core->search_sql( $search );
 		$table_scan = $wpdb->prefix . "mclean_scan";
 		$run_id = $this->core->get_run_id();
 		return $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM $table_scan WHERE run_id = %d AND ID > %d AND deleted = 1 $whereSql ORDER BY ID ASC LIMIT %d", $run_id, $cursor, $limit ) );
@@ -2856,7 +2856,7 @@ class Meow_WPMC_Rest
 
 	function count_issues( $search, $unmarked = false ) {
 		global $wpdb;
-		$whereSql = empty($search) ? '' : $wpdb->prepare("AND path LIKE %s", ( '%' . $search . '%' ));
+		$whereSql = $this->core->search_sql( $search );
 		if ( $unmarked ) $whereSql .= ' AND possible_refs IS NULL';
 		$table_scan = $wpdb->prefix . "mclean_scan";
 		$run_id = $this->core->get_run_id();
@@ -2865,7 +2865,7 @@ class Meow_WPMC_Rest
 
 	function count_ignored($search) {
 		global $wpdb;
-		$whereSql = empty($search) ? '' : $wpdb->prepare("AND path LIKE %s", ( '%' . $search . '%' ));
+		$whereSql = $this->core->search_sql( $search );
 		$table_scan = $wpdb->prefix . "mclean_scan";
 		$run_id = $this->core->get_run_id();
 		return (int)$wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $table_scan WHERE run_id = %d AND ignored = 1 $whereSql", $run_id ) );
@@ -2873,7 +2873,7 @@ class Meow_WPMC_Rest
 
 	function count_trash($search) {
 		global $wpdb;
-		$whereSql = empty($search) ? '' : $wpdb->prepare("AND path LIKE %s", ( '%' . $search . '%' ));
+		$whereSql = $this->core->search_sql( $search );
 		$table_scan = $wpdb->prefix . "mclean_scan";
 		$run_id = $this->core->get_run_id();
 		return (int)$wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $table_scan WHERE run_id = %d AND deleted = 1 $whereSql", $run_id ) );
@@ -2974,7 +2974,7 @@ class Meow_WPMC_Rest
 		$repair_mode = rest_sanitize_boolean( $request->get_param('repairMode') );
 
 		global $wpdb;
-		$whereSql = empty($search) ? '' : $wpdb->prepare("AND path LIKE %s", ( '%' . $search . '%' ));
+		$whereSql = $this->core->search_sql( $search );
 		$table_scan = $wpdb->prefix . "mclean_scan";
 		$run_id = $this->core->get_run_id();
 		$issues = $repair_mode

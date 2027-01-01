@@ -708,6 +708,7 @@ if ( !class_exists( 'MeowKit_WPMC_Admin' ) ) {
         'state' => null,
         'note' => null,
         'todos' => [],
+        'checked' => false,
       ];
       if ( $this->isPro ) {
         $license = get_option( $this->prefix . '_license', '' );
@@ -750,6 +751,7 @@ if ( !class_exists( 'MeowKit_WPMC_Admin' ) ) {
       }
       $extra = apply_filters( $this->prefix . '_meowapps_status', null );
       if ( is_array( $extra ) ) {
+        $row['checked'] = true;
         if ( !empty( $extra['metric']['value'] ) ) {
           $row['metric'] = [ 'value' => (string) $extra['metric']['value'],
             'label' => isset( $extra['metric']['label'] ) ? (string) $extra['metric']['label'] : '' ];

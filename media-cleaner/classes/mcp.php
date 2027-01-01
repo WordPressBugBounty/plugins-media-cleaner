@@ -127,7 +127,7 @@ class Meow_WPMC_MCP {
 						'enum' => array( 'issues', 'ignored', 'trash' ),
 						'description' => 'issues = reported as unused (default). ignored = kept on purpose. trash = already moved to the Media Cleaner trash.',
 					),
-					'search' => array( 'type' => 'string', 'description' => 'Filter by file path.' ),
+					'search' => array( 'type' => 'string', 'description' => 'Filter by file path or Media title.' ),
 					'limit' => array( 'type' => 'integer', 'description' => 'How many items to return, 1 to 100. Defaults to 25.' ),
 					'skip' => array( 'type' => 'integer', 'description' => 'How many items to skip, for paging.' ),
 				),
@@ -740,7 +740,7 @@ class Meow_WPMC_MCP {
 		// trash the user still needs to recover.
 		$run_id = $this->core->get_run_id();
 		$condition = $filters[ $filter ];
-		$search_sql = $search === '' ? '' : $wpdb->prepare( 'AND path LIKE %s', '%' . $wpdb->esc_like( $search ) . '%' );
+		$search_sql = $this->core->search_sql( $search );
 		$total = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $table WHERE run_id = %d AND $condition $search_sql", $run_id ) );
 		$rows = $wpdb->get_results( $wpdb->prepare(
 			"SELECT id, type, postId, path, size, issue FROM $table

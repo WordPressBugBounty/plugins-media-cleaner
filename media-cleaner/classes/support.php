@@ -110,6 +110,12 @@ class Meow_WPMC_Support {
       array_push( $unsupported, 'GeoDirectory' );
     }
 
+    if ( class_exists( 'New_Photo_Gallery' ) || class_exists( 'Awl_Media_Slider' ) || class_exists( 'Awl_Album_Gallery' ) ||
+      class_exists( 'Awl_Grid_Gallery' ) || class_exists( 'New_Image_Gallery' ) || class_exists( 'New_Video_Gallery' ) ||
+      class_exists( 'Responsive_Slider_Gallery' ) || class_exists( 'Portfolio_Filter_Gallery' ) ) {
+      array_push( $unsupported, 'A WP Life Galleries' );
+    }
+
     if ( class_exists( 'Modula' ) ) {
       array_push( $unsupported, 'Modula Gallery' );
     }
@@ -285,6 +291,11 @@ class Meow_WPMC_Support {
       array_push( $unsupported, 'Fluent Forms' );
     }
 
+    // Formidable Forms
+    if ( class_exists( 'FrmAppHelper' ) ) {
+      array_push( $unsupported, 'Formidable Forms' );
+    }
+
     //Toolset
 		if ( defined( 'TYPES_VERSION' ) || defined( 'WPCF_VERSION' ) ) {
 			array_push( $unsupported, 'Toolset' );
@@ -303,6 +314,10 @@ class Meow_WPMC_Support {
     //WP Recipe Maker
     if ( defined( 'WPRM_VERSION' ) || class_exists( 'WP_Recipe_Maker' ) ) {
       array_push( $unsupported, 'WP Recipe Maker' );
+    }
+
+    if ( class_exists( 'Envira_Gallery' ) || class_exists( 'Envira_Gallery_Lite' ) ) {
+      array_push( $unsupported, 'Envira Gallery' );
     }
 
     		//Soliloquy
